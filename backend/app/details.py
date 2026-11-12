@@ -8,6 +8,7 @@ fields fall back to unlabelled cues (10xUsed -> qty 10, FOB, USD/$, "negotiable"
 form's dropdowns show them."""
 import re
 import json
+import difflib
 from .db import admin_engine, q
 
 # field -> label pattern. Order matters: specific labels before their prefixes
@@ -98,6 +99,47 @@ def _snap(value, options):
     return None
 
 
+def resolve(value, options):
+    """Map a supplier-typed machine/model onto the closest master name, tolerant of
+    abbreviations and small spelling mistakes (suppliers rarely type the exact name):
+      • exact — ignoring case/space/punctuation ('OpenEnd' -> 'Open End')
+      • partial — the typed text sits inside a master name, or vice-versa, so a bare
+        'rotary' -> 'Rotary Cutter' and '1xSulzer Projectile 183"' -> 'Sulzer Projectile'
+      • fuzzy — a near-spelling, so 'Sulzer Projctile' -> 'Sulzer Projectile'
+    Returns the master name, or None when nothing is close enough."""
+    if not value or not options:
+        return None
+    exact = _snap(value, options)
+    if exact:
+        return exact
+    v = value.strip().lower()
+    if len(v) < 3:
+        return None
+    # Partial: typed text contained in a master name (abbreviation) or the master name
+    # contained in a longer typed phrase. Prefer the most specific (longest) master.
+    contained = [o for o in options if v in o.lower() or o.lower() in v]
+    if contained:
+        return max(contained, key=len)
+    # Fuzzy: a near-spelling. Compare each master against the whole value AND against
+    # same-word-count windows of it, so a misspelled name buried in a longer line still
+    # snaps ("1xSulzer Projctile 183" -> "Sulzer Projectile").
+    vk = _key(v)
+    words = re.findall(r"[a-z0-9]+", v)
+    best, best_r = None, 0.80
+    for o in options:
+        ok = _key(o)
+        r = difflib.SequenceMatcher(None, vk, ok).ratio()
+        if r > best_r:
+            best, best_r = o, r
+        n = len(re.findall(r"[a-z0-9]+", o.lower()))
+        if 1 <= n < len(words):
+            for i in range(len(words) - n + 1):
+                r = difflib.SequenceMatcher(None, _key("".join(words[i:i + n])), ok).ratio()
+                if r > max(best_r, 0.82):
+                    best, best_r = o, r
+    return best
+
+
 def _labelled(text):
     """{field: value} for every 'Label: value' found (first occurrence wins). A value
     ends at a comma, semicolon or line end, so inline lists like
@@ -162,15 +204,20 @@ def parse_details(block: str, whole: str = "", known_models=None, known_machines
     out = {}
 
     # Model / Machine Name -> master names (what the detail-form dropdowns list).
-    model = _snap(lab.get("model"), known_models)
+    # The supplier's machine text (first line, minus any "Machine name:" label) is the
+    # fallback source so an abbreviated/misspelled name still snaps to a master.
+    first = next((ln.strip() for ln in block.splitlines() if ln.strip()), "")
+    mtext = re.sub(r"(?im)^\s*machine\s+names?\s*[:=\-]?\s*", "", first).strip()
+    model = resolve(lab.get("model"), known_models)
     if not model:
         hits = _find_known_machines(block, known_models)
-        model = hits[0] if hits else lab.get("model")
+        model = hits[0] if hits else (resolve(mtext, known_models) or lab.get("model"))
     if model:
         out["model"] = model
     mach = _find_known_machines(block, known_machines)
-    if mach:
-        out["machine_name"] = mach[0]
+    mach_name = mach[0] if mach else resolve(mtext, known_machines)
+    if mach_name:
+        out["machine_name"] = mach_name
 
     # Unlabelled cues are read with price lines removed, so "Price: 2000" isn't a year.
     cues_text = PRICE_LINE_RE.sub("", block)
