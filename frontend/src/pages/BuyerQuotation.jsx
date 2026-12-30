@@ -187,11 +187,12 @@ export function QuotationList({ tab = 'all', q = '', range = null, proposal = ''
       <div className="table-wrap">
         <table>
           <thead>
-            <tr><th>Date</th><th>Buyer</th><th>Company</th><th>Machine</th><th>Amount</th><th>Channel</th><th>Status</th><th>Quotation</th><th>Follow-up</th><th>Chat</th></tr>
+            <tr><th className="col-sno">S.No</th><th>Date</th><th>Buyer</th><th>Company</th><th>Machine</th><th>Amount</th><th>Channel</th><th>Status</th><th>Quotation</th><th>Follow-up</th><th>Chat</th></tr>
           </thead>
           <tbody>
-            {data.rows.map((r) => (
+            {data.rows.map((r, i) => (
               <tr key={r.id}>
+                <td className="t-sub col-sno">{(page - 1) * PAGE_SIZE + i + 1}</td>
                 <td className="t-sub">{fmtDate(r.sent_at)}</td>
                 <td className="t-main">{r.buyer_name}</td>
                 <td>{r.buyer_company || '—'}</td>
@@ -202,18 +203,17 @@ export function QuotationList({ tab = 'all', q = '', range = null, proposal = ''
                   {!!r.via_email && <span className="badge b-chan" style={{ marginLeft: r.via_whatsapp ? 4 : 0 }}>email</span>}
                   {!r.via_whatsapp && !r.via_email && <span className="badge b-chan">{r.channel}</span>}
                 </td>
-                <td style={{ maxWidth: 260 }}>
-                  {(() => { const [label, cls] = STATUS[r.buyer_status] || STATUS.sent; return <span className={`badge ${cls}`}>{label}</span> })()}
-                  {r.interested_at && r.buyer_status !== 'interested' && r.buyer_status !== 'not_interested' && (
-                    <span className="badge b-ok" style={{ marginLeft: 4 }}>Interested</span>
-                  )}
-                  {!!r.support_open && (
-                    <div style={{ marginTop: 6 }}>
-                      <span className="badge b-reject">Need support</span>
-                      <div className="t-sub" style={{ whiteSpace: 'normal', margin: '4px 0' }} title={r.support_reason}>“{r.support_reason}”</div>
-                      <button className="btn btn-outline btn-sm" style={{ padding: '2px 8px', fontSize: 12 }} onClick={() => resolve(r.id)}>✓ Mark resolved</button>
-                    </div>
-                  )}
+                <td>
+                  <div className="flex" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                    {r.support_open ? (
+                      <>
+                        <span className="badge b-reject">Need support</span>
+                        <button className="btn btn-outline btn-sm" style={{ padding: '2px 7px', fontSize: 11.5 }} onClick={() => resolve(r.id)}>✓ Resolve</button>
+                      </>
+                    ) : (
+                      (() => { const [label, cls] = STATUS[r.buyer_status] || STATUS.sent; return <span className={`badge ${cls}`}>{label}</span> })()
+                    )}
+                  </div>
                 </td>
                 <td><button className="btn btn-outline btn-sm" onClick={() => setView(r.id)}>👁 View</button></td>
                 <td>
@@ -226,7 +226,7 @@ export function QuotationList({ tab = 'all', q = '', range = null, proposal = ''
               </tr>
             ))}
             {!loading && !data.rows.length && (
-              <tr><td colSpan="10">{tab === 'all'
+              <tr><td colSpan="11">{tab === 'all'
                 ? <Empty icon="💹" title="No quotations yet" sub="Send a proposal from the Supplier Proposal screen to create buyer quotations." />
                 : <Empty icon="💬" title="No buyers here yet" sub="Buyers move into this tab automatically when they answer on WhatsApp." />}</td></tr>
             )}
@@ -260,14 +260,14 @@ export function BuyerTabPage({ tab }) {
   return (
     <div className="stack">
       <div className="page-actions">
-        <div className="toolbar">
+        <div className="toolbar-uniform">
           <button className="btn btn-outline btn-sm" onClick={() => navigate(proposal ? `/supplier-proposal/${proposal}` : '/supplier-proposal')}>
             ‹ {proposal ? `Pro No ${proNo || proposal}` : 'Supplier Proposal'}
           </button>
           {proposal && <button className="btn btn-outline btn-sm" onClick={() => navigate(tab === 'support' ? '/need-support' : '/potential')}>Show all proposals</button>}
           <input className="search-input" placeholder="🔍 Search buyer / machine / ref…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <DateFilter onFilter={setRange} onReset={() => setRange(null)} />
         </div>
-        <DateFilter onFilter={setRange} onReset={() => setRange(null)} />
       </div>
       <div className="card">
         <QuotationList tab={tab} q={q} range={range} proposal={proposal} />
@@ -288,24 +288,22 @@ export default function BuyerQuotation() {
   return (
     <div className="stack">
       <div className="page-actions">
-        <div className="toolbar">
+        <div className="toolbar-uniform">
           <input className="search-input" placeholder="🔍 Search buyer / machine / ref…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <DateFilter onFilter={setRange} onReset={() => setRange(null)} />
         </div>
-        <DateFilter onFilter={setRange} onReset={() => setRange(null)} />
       </div>
 
       <div className="card">
-        <div className="card-pad" style={{ paddingBottom: 0 }}>
-          <div className="tabs">
-            {TABS.map((t) => (
-              <button key={t.v} className={`tab${tab === t.v ? ' active' : ''}`} onClick={() => setTab(t.v)}>
-                {t.label}
-                {info.counts && t.v !== 'all' && info.counts[t.v] > 0 && (
-                  <span className={`badge ${t.v === 'support' ? 'b-reject' : 'b-muted'}`} style={{ marginLeft: 6, padding: '1px 7px' }}>{info.counts[t.v]}</span>
-                )}
-              </button>
-            ))}
-          </div>
+        <div className="tabs">
+          {TABS.map((t) => (
+            <button key={t.v} className={`tab${tab === t.v ? ' active' : ''}`} onClick={() => setTab(t.v)}>
+              {t.label}
+              {info.counts && t.v !== 'all' && info.counts[t.v] > 0 && (
+                <span className={`badge ${t.v === 'support' ? 'b-reject' : 'b-muted'}`} style={{ marginLeft: 4, padding: '1px 6px', fontSize: 11 }}>{info.counts[t.v]}</span>
+              )}
+            </button>
+          ))}
         </div>
         <QuotationList tab={tab} q={q} range={range} onLoaded={(d) => setInfo({ counts: d.counts })} />
       </div>

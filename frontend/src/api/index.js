@@ -27,8 +27,8 @@ async function http(path, { method = 'GET', body } = {}) {
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   })
-  // Expired/invalid session (not on the login call itself) -> clear and return to login.
-  if (res.status === 401 && path !== '/auth/login') {
+  // Expired/invalid session (not on the auth calls themselves) -> clear and return to login.
+  if (res.status === 401 && !path.startsWith('/auth/')) {
     try {
       localStorage.removeItem('vg_token')
       localStorage.removeItem('vg_user')
@@ -46,6 +46,8 @@ async function http(path, { method = 'GET', body } = {}) {
 
 const realApi = {
   login: (email, password) => http('/auth/login', { method: 'POST', body: { email, password } }),
+  verifyUser: (email) => http('/auth/verify-user', { method: 'POST', body: { email } }),
+  resetPassword: (email, password, confirmPassword) => http('/auth/reset-password', { method: 'POST', body: { email, password, confirmPassword } }),
   enquiries: (p) => http(`/enquiries${qs(p)}`),
   createEnquiry: (data) => http('/enquiries', { method: 'POST', body: data }),
   proposals: (p) => http(`/proposals${qs(p)}`),

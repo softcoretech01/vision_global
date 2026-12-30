@@ -11,8 +11,8 @@ export const ADMIN_SECTIONS = [
   { id: 'machine_make', label: 'Machine Make', ico: '🏭' },
   { id: 'model', label: 'Model', ico: '🧩' },
   { id: 'machine', label: 'Machine', ico: '⚙️' },
-  { id: 'enquiry', label: 'Buyer-Enquiry Channels', ico: '📥' },
-  { id: 'proposal', label: 'Supplier-Proposal Channels', ico: '📤' },
+  { id: 'enquiry', label: 'Enquiry Channels', ico: '📥' },
+  { id: 'proposal', label: 'Proposal Channels', ico: '📤' },
   { id: 'templates', label: 'Templates', ico: '📝' },
   { id: 'integrations', label: 'Integrations', ico: '🔌' },
 ]
@@ -52,61 +52,73 @@ function Keywords() {
 function Users() {
   const { flash } = useStore()
   const [rows, setRows] = useState([])
+  const [q, setQ] = useState('')
   const [form, setForm] = useState(null)
-  const load = () => api.users().then((d) => setRows(d.rows))
+  const load = () => api.users().then((d) => setRows(d.rows || []))
   useEffect(() => { load() }, [])
 
   const save = async () => {
     await api.saveUser(form.id, form)
     setForm(null); flash('User saved'); load()
   }
+  const ql = q.trim().toLowerCase()
+  const shown = rows.filter((u) => !ql || (u.name || '').toLowerCase().includes(ql) || (u.email || '').toLowerCase().includes(ql) || (u.role || '').toLowerCase().includes(ql))
   return (
-    <div className="card">
-      <div className="card-actions">
-        <button className="btn btn-primary btn-sm" onClick={() => setForm({ name: '', email: '', phone: '', role: 'operator', password: '' })}>＋ Add user</button>
+    <div className="stack">
+      <div className="page-actions">
+        <div className="toolbar-uniform">
+          <input className="search-input" placeholder="🔍 Search name / email / role…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="toolbar-end">
+            <button className="btn btn-primary btn-sm" onClick={() => setForm({ name: '', email: '', phone: '', role: 'operator', password: '' })}>＋ Add user</button>
+          </div>
+        </div>
       </div>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th>Created</th><th></th></tr></thead>
-          <tbody>
-            {rows.map((u) => (
-              <tr key={u.id}>
-                <td className="t-main">{u.name}</td><td>{u.email}</td><td className="t-sub">{u.phone || '—'}</td>
-                <td><span className="chip">{u.role}</span></td>
-                <td><span className={`badge ${u.status === 'active' ? 'b-ok' : 'b-muted'}`}>{u.status}</span></td>
-                <td className="t-sub">{fmtDate(u.created_at)}</td>
-                <td className="right"><button className="btn btn-outline btn-sm" onClick={() => setForm({ ...u, password: '' })}>Edit</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {form && (
-        <Modal title={form.id ? 'Edit user' : 'Add user'} onClose={() => setForm(null)}>
-          <div className="form-grid">
-            <div className="row-2">
-              <div className="field"><label>Name</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-              <div className="field"><label>Email</label><input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} disabled={!!form.id} /></div>
-            </div>
-            <div className="row-2">
-              <div className="field"><label>Phone</label><input value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
-              <div className="field"><label>Role</label>
-                <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                  <option value="operator">Operator</option><option value="admin">Admin</option><option value="super_admin">Super Admin</option>
-                </select>
+      <div className="card">
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th className="col-sno">S.No</th><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th>Created</th><th style={{ width: 84, textAlign: 'center' }}>Action</th></tr></thead>
+            <tbody>
+              {shown.map((u, i) => (
+                <tr key={u.id}>
+                  <td className="t-sub col-sno">{i + 1}</td>
+                  <td className="t-main">{u.name}</td><td>{u.email}</td><td className="t-sub">{u.phone || '—'}</td>
+                  <td><span className="chip">{u.role}</span></td>
+                  <td><span className={`badge ${u.status === 'active' ? 'b-ok' : 'b-muted'}`}>{u.status}</span></td>
+                  <td className="t-sub">{fmtDate(u.created_at)}</td>
+                  <td style={{ textAlign: 'center' }}><button className="btn btn-outline btn-sm" onClick={() => setForm({ ...u, password: '' })}>Edit</button></td>
+                </tr>
+              ))}
+              {!shown.length && <tr><td colSpan="8" className="muted" style={{ textAlign: 'center', padding: 24 }}>No users found.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {form && (
+          <Modal title={form.id ? 'Edit user' : 'Add user'} onClose={() => setForm(null)}>
+            <div className="form-grid">
+              <div className="row-2">
+                <div className="field"><label>Name</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+                <div className="field"><label>Email</label><input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} disabled={!!form.id} /></div>
+              </div>
+              <div className="row-2">
+                <div className="field"><label>Phone</label><input value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
+                <div className="field"><label>Role</label>
+                  <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+                    <option value="operator">Operator</option><option value="admin">Admin</option><option value="super_admin">Super Admin</option>
+                  </select>
+                </div>
+              </div>
+              <div className="field"><label>{form.id ? 'New password (blank = keep)' : 'Password'}</label>
+                <input type="password" value={form.password || ''} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
+              {form.id && <div className="field"><label>Status</label>
+                <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="active">active</option><option value="disabled">disabled</option></select></div>}
+              <div className="modal-foot">
+                <button className="btn btn-outline" onClick={() => setForm(null)}>Cancel</button>
+                <button className="btn btn-primary" onClick={save}>Save</button>
               </div>
             </div>
-            <div className="field"><label>{form.id ? 'New password (blank = keep)' : 'Password'}</label>
-              <input type="password" value={form.password || ''} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
-            {form.id && <div className="field"><label>Status</label>
-              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="active">active</option><option value="disabled">disabled</option></select></div>}
-            <div className="modal-foot">
-              <button className="btn btn-outline" onClick={() => setForm(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={save}>Save</button>
-            </div>
-          </div>
-        </Modal>
-      )}
+          </Modal>
+        )}
+      </div>
     </div>
   )
 }
@@ -115,50 +127,61 @@ function Users() {
 function Channels({ purpose, title }) {
   const { flash } = useStore()
   const [rows, setRows] = useState([])
+  const [q, setQ] = useState('')
   const [form, setForm] = useState(null)
-  const load = () => api.channels(purpose).then((d) => setRows(d.rows))
+  const load = () => api.channels(purpose).then((d) => setRows(d.rows || []))
   useEffect(() => { load() }, [purpose])
 
   const save = async () => { await api.saveChannel({ ...form, purpose }); setForm(null); flash('Channel saved'); load() }
   const del = async (id) => { await api.deleteChannel(id); flash('Channel removed'); load() }
+  const ql = q.trim().toLowerCase()
+  const shown = rows.filter((c) => !ql || (c.label || '').toLowerCase().includes(ql) || (c.address || '').toLowerCase().includes(ql))
 
   return (
-    <div className="card">
-      <div className="card-actions">
-        <button className="btn btn-primary btn-sm" onClick={() => setForm({ type: 'email', label: '', address: '', active: 1 })}>＋ Add channel</button>
-      </div>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Type</th><th>Label</th><th>Address / Number</th><th>Active</th><th></th></tr></thead>
-          <tbody>
-            {rows.map((c) => (
-              <tr key={c.id}>
-                <td><span className="badge b-chan">{c.type}</span></td>
-                <td className="t-main">{c.label}</td><td>{c.address}</td>
-                <td><span className={`badge ${c.active ? 'b-ok' : 'b-muted'}`}>{c.active ? 'yes' : 'no'}</span></td>
-                <td className="right"><div className="flex" style={{ justifyContent: 'flex-end' }}>
-                  <button className="btn btn-outline btn-sm" onClick={() => setForm(c)}>Edit</button>
-                  <button className="btn btn-danger btn-sm" onClick={() => del(c.id)}>Delete</button>
-                </div></td>
-              </tr>
-            ))}
-            {!rows.length && <tr><td colSpan="5" className="muted" style={{ textAlign: 'center', padding: 24 }}>No channels configured.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      {form && (
-        <Modal title={form.id ? 'Edit channel' : 'Add channel'} onClose={() => setForm(null)}>
-          <div className="form-grid">
-            <div className="field"><label>Type</label>
-              <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}><option value="email">Email</option></select></div>
-            <div className="field"><label>Label</label><input value={form.label || ''} onChange={(e) => setForm({ ...form, label: e.target.value })} /></div>
-            <div className="field"><label>{form.type === 'whatsapp' ? 'WhatsApp number' : 'Email address'}</label>
-              <input value={form.address || ''} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
-            <label className="flex"><input type="checkbox" checked={!!form.active} onChange={(e) => setForm({ ...form, active: e.target.checked ? 1 : 0 })} /> Active</label>
-            <div className="modal-foot"><button className="btn btn-outline" onClick={() => setForm(null)}>Cancel</button><button className="btn btn-primary" onClick={save}>Save</button></div>
+    <div className="stack">
+      <div className="page-actions">
+        <div className="toolbar-uniform">
+          <input className="search-input" placeholder="🔍 Search label / address…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="toolbar-end">
+            <button className="btn btn-primary btn-sm" onClick={() => setForm({ type: 'email', label: '', address: '', active: 1 })}>＋ Add channel</button>
           </div>
-        </Modal>
-      )}
+        </div>
+      </div>
+      <div className="card">
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th className="col-sno">S.No</th><th>Type</th><th>Label</th><th>Address / Number</th><th>Active</th><th style={{ width: 140, textAlign: 'center' }}>Action</th></tr></thead>
+            <tbody>
+              {shown.map((c, i) => (
+                <tr key={c.id}>
+                  <td className="t-sub col-sno">{i + 1}</td>
+                  <td><span className="badge b-chan">{c.type}</span></td>
+                  <td className="t-main">{c.label}</td><td>{c.address}</td>
+                  <td><span className={`badge ${c.active ? 'b-ok' : 'b-muted'}`}>{c.active ? 'yes' : 'no'}</span></td>
+                  <td style={{ textAlign: 'center' }}><div className="flex" style={{ justifyContent: 'center', gap: 6 }}>
+                    <button className="btn btn-outline btn-sm" onClick={() => setForm(c)}>Edit</button>
+                    <button className="btn btn-danger btn-sm" onClick={() => del(c.id)}>Delete</button>
+                  </div></td>
+                </tr>
+              ))}
+              {!shown.length && <tr><td colSpan="6" className="muted" style={{ textAlign: 'center', padding: 24 }}>No channels configured.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {form && (
+          <Modal title={form.id ? 'Edit channel' : 'Add channel'} onClose={() => setForm(null)}>
+            <div className="form-grid">
+              <div className="field"><label>Type</label>
+                <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}><option value="email">Email</option></select></div>
+              <div className="field"><label>Label</label><input value={form.label || ''} onChange={(e) => setForm({ ...form, label: e.target.value })} /></div>
+              <div className="field"><label>{form.type === 'whatsapp' ? 'WhatsApp number' : 'Email address'}</label>
+                <input value={form.address || ''} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
+              <label className="flex"><input type="checkbox" checked={!!form.active} onChange={(e) => setForm({ ...form, active: e.target.checked ? 1 : 0 })} /> Active</label>
+              <div className="modal-foot"><button className="btn btn-outline" onClick={() => setForm(null)}>Cancel</button><button className="btn btn-primary" onClick={save}>Save</button></div>
+            </div>
+          </Modal>
+        )}
+      </div>
     </div>
   )
 }
@@ -167,20 +190,26 @@ function Channels({ purpose, title }) {
 /* Every message the app sends, grouped as on the page. Bot replies go out inside the
    buyer's 24-hour WhatsApp window, so they never need an approved Meta template. */
 const TEMPLATE_GROUPS = [
-  { title: 'Buyer messages', kinds: [
-    ['buyer_quotation', 'Buyer Quotation'], ['quotation_prompt', 'Quotation Prompt'], ['followup', 'Follow-up'],
-  ] },
-  { title: 'WhatsApp bot replies to buyers', reply: true, kinds: [
-    ['interested_reply', 'Interested'], ['photos_reply', 'Send Photos'], ['photos_sent_reply', 'Photos Sent'],
-    ['not_interested_reply', 'Not Interested'], ['thanks_reply', 'Thanks / Ok'], ['greeting_pending_reply', 'Hello (pending)'],
-    ['greeting_interested_reply', 'Hello (interested)'], ['greeting_reply', 'Hello'], ['bye_reply', 'Bye'],
-    ['support_reply', 'Need Support'], ['price_reply', 'Price'], ['photos_wait_reply', 'Photos Again'],
-    ['visit_reply', 'Location'], ['delivery_reply', 'Delivery'], ['payment_reply', 'Payment'],
-    ['details_reply', 'Details'], ['generic_reply', 'Other Question'], ['noted_reply', 'More Messages'],
-  ] },
-  { title: 'Supplier messages', kinds: [
-    ['photo_request', 'Photo Request'], ['details_request', 'Details Request'], ['details_followup', 'Details Follow-up'],
-  ] },
+  {
+    title: 'Buyer messages', kinds: [
+      ['buyer_quotation', 'Buyer Quotation'], ['quotation_prompt', 'Quotation Prompt'], ['followup', 'Follow-up'],
+    ]
+  },
+  {
+    title: 'WhatsApp bot replies to buyers', reply: true, kinds: [
+      ['interested_reply', 'Interested'], ['photos_reply', 'Send Photos'], ['photos_sent_reply', 'Photos Sent'],
+      ['not_interested_reply', 'Not Interested'], ['thanks_reply', 'Thanks / Ok'], ['greeting_pending_reply', 'Hello (pending)'],
+      ['greeting_interested_reply', 'Hello (interested)'], ['greeting_reply', 'Hello'], ['bye_reply', 'Bye'],
+      ['support_reply', 'Need Support'], ['price_reply', 'Price'], ['photos_wait_reply', 'Photos Again'],
+      ['visit_reply', 'Location'], ['delivery_reply', 'Delivery'], ['payment_reply', 'Payment'],
+      ['details_reply', 'Details'], ['generic_reply', 'Other Question'], ['noted_reply', 'More Messages'],
+    ]
+  },
+  {
+    title: 'Supplier messages', kinds: [
+      ['photo_request', 'Photo Request'], ['details_request', 'Details Request'], ['details_followup', 'Details Follow-up'],
+    ]
+  },
   { title: 'Other', kinds: [['whatsapp_response', 'WhatsApp Response']] },
 ]
 const KIND = Object.fromEntries(TEMPLATE_GROUPS.flatMap((g) => g.kinds))
@@ -226,18 +255,19 @@ function Templates() {
       </div>
       <div className="table-wrap">
         <table className="wrap">
-          <thead><tr><th>Kind</th><th>Name</th><th>Channel</th><th>Subject / message</th><th>Meta template</th><th></th></tr></thead>
+          <thead><tr><th className="col-sno">S.No</th><th>Kind</th><th>Name</th><th>Channel</th><th>Subject / message</th><th>Meta template</th><th style={{ width: 84, textAlign: 'center' }}>Action</th></tr></thead>
           <tbody>
             {groups.filter((g) => g.rows.length).map((g) => (
               <Fragment key={g.title}>
-                <tr><td colSpan="6" className="t-main" style={{ background: 'var(--brand-050)', fontWeight: 700 }}>{g.title}</td></tr>
-                {g.rows.map((t) => (
+                <tr><td colSpan="7" className="t-main" style={{ background: 'var(--brand-050)', fontWeight: 700 }}>{g.title}</td></tr>
+                {g.rows.map((t, i) => (
                   <tr key={t.id}>
+                    <td className="t-sub col-sno">{i + 1}</td>
                     <td><span className="chip">{KIND[t.kind] || t.kind}</span></td>
                     <td className="t-main">{t.name}</td><td>{t.channel}</td>
                     <td className="t-sub" style={{ maxWidth: 380, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={t.body}>{preview(t)}</td>
                     <td className="t-sub">{metaCell(t)}</td>
-                    <td className="right"><button className="btn btn-outline btn-sm" onClick={() => setEdit(t)}>Edit</button></td>
+                    <td style={{ textAlign: 'center' }}><button className="btn btn-outline btn-sm" onClick={() => setEdit(t)}>Edit</button></td>
                   </tr>
                 ))}
               </Fragment>
@@ -363,16 +393,16 @@ function Integrations() {
               {(w.templates || []).length === 0 ? '—' : (w.templates || []).map((t) => (
                 <div key={t.name} style={{ marginBottom: 4 }}>{t.name} → {t.wa_template
                   ? <>
-                      <span className={`badge ${t.meta?.found === false || (t.meta?.status && t.meta.status !== 'APPROVED') ? 'b-reject' : 'b-ok'}`}>{t.wa_template} · {t.wa_lang || 'en'}</span>
-                      {t.meta?.found === false && <span className="t-sub"> not found in Meta (check name/language)</span>}
-                      {t.meta?.found && (
-                        <span className="t-sub"> {t.meta.status}
-                          {t.meta.header === 'IMAGE' && ' · photo header'}
-                          {t.meta.buttons?.length ? ` · buttons: ${t.meta.buttons.join(' / ')}` : ''}
-                          {t.meta.header === 'IMAGE' && !w.fallback_image && ' · rows without photos need WA_FALLBACK_IMAGE'}
-                        </span>
-                      )}
-                    </>
+                    <span className={`badge ${t.meta?.found === false || (t.meta?.status && t.meta.status !== 'APPROVED') ? 'b-reject' : 'b-ok'}`}>{t.wa_template} · {t.wa_lang || 'en'}</span>
+                    {t.meta?.found === false && <span className="t-sub"> not found in Meta (check name/language)</span>}
+                    {t.meta?.found && (
+                      <span className="t-sub"> {t.meta.status}
+                        {t.meta.header === 'IMAGE' && ' · photo header'}
+                        {t.meta.buttons?.length ? ` · buttons: ${t.meta.buttons.join(' / ')}` : ''}
+                        {t.meta.header === 'IMAGE' && !w.fallback_image && ' · rows without photos need WA_FALLBACK_IMAGE'}
+                      </span>
+                    )}
+                  </>
                   : <span className="badge b-reject">no Meta template</span>}</div>
               ))}
             </dd>
@@ -421,42 +451,45 @@ function MasterList({ title, loader, saver, hasCategory }) {
   const toggle = async (row) => { await saver({ ...row, active: row.active ? 0 : 1 }); load() }
   const ql = q.trim().toLowerCase()
   const shown = rows.filter((r) => !ql || r.name.toLowerCase().includes(ql) || (r.category || '').toLowerCase().includes(ql))
-  const activeCount = rows.filter((r) => r.active).length
   return (
-    <div className="card">
-      <div className="card-actions">
-        <span className="hint">{rows.length} total · {activeCount} active</span>
-        <button className="btn btn-primary btn-sm" onClick={() => setForm(hasCategory ? { name: '', category: '', active: 1 } : { name: '', active: 1 })}>＋ Add</button>
-      </div>
-      <div className="card-pad" style={{ paddingBottom: 0 }}>
-        <input className="search-input" placeholder="🔍 Search…" value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Name</th>{hasCategory && <th>Category</th>}<th>Status</th><th></th></tr></thead>
-          <tbody>
-            {shown.map((r) => (
-              <tr key={r.id}>
-                <td className="t-main">{r.name}</td>
-                {hasCategory && <td>{r.category || '—'}</td>}
-                <td><button className={`badge ${r.active ? 'b-ok' : 'b-muted'}`} style={{ cursor: 'pointer', border: 'none' }} onClick={() => toggle(r)} title="Toggle active">{r.active ? '✓ active' : 'inactive'}</button></td>
-                <td className="right"><button className="btn btn-outline btn-sm" onClick={() => setForm(r)}>Edit</button></td>
-              </tr>
-            ))}
-            {!shown.length && <tr><td colSpan={hasCategory ? 4 : 3} className="muted" style={{ textAlign: 'center', padding: 24 }}>No entries.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      {form && (
-        <Modal title={form.id ? `Edit ${title}` : `Add ${title}`} onClose={() => setForm(null)}>
-          <div className="form-grid">
-            <div className="field"><label>Name</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-            {hasCategory && <div className="field"><label>Category</label><input value={form.category || ''} onChange={(e) => setForm({ ...form, category: e.target.value })} /></div>}
-            <label className="flex"><input type="checkbox" checked={!!form.active} onChange={(e) => setForm({ ...form, active: e.target.checked ? 1 : 0 })} /> Active</label>
-            <div className="modal-foot"><button className="btn btn-outline" onClick={() => setForm(null)}>Cancel</button><button className="btn btn-primary" onClick={save}>Save</button></div>
+    <div className="stack">
+      <div className="page-actions">
+        <div className="toolbar-uniform">
+          <input className="search-input" placeholder={`🔍 Search ${title.toLowerCase()}…`} value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="toolbar-end">
+            <button className="btn btn-primary btn-sm" onClick={() => setForm(hasCategory ? { name: '', category: '', active: 1 } : { name: '', active: 1 })}>＋ Add {title}</button>
           </div>
-        </Modal>
-      )}
+        </div>
+      </div>
+      <div className="card">
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th className="col-sno">S.No</th><th>Name</th>{hasCategory && <th>Category</th>}<th style={{ width: 130, textAlign: 'center' }}>Status</th><th style={{ width: 84, textAlign: 'center' }}>Action</th></tr></thead>
+            <tbody>
+              {shown.map((r, i) => (
+                <tr key={r.id}>
+                  <td className="t-sub col-sno">{i + 1}</td>
+                  <td className="t-main">{r.name}</td>
+                  {hasCategory && <td>{r.category || '—'}</td>}
+                  <td style={{ textAlign: 'center' }}><button className={`badge ${r.active ? 'b-ok' : 'b-muted'}`} style={{ cursor: 'pointer', border: 'none' }} onClick={() => toggle(r)} title="Toggle active">{r.active ? '✓ active' : 'inactive'}</button></td>
+                  <td style={{ textAlign: 'center' }}><button className="btn btn-outline btn-sm" onClick={() => setForm(r)}>Edit</button></td>
+                </tr>
+              ))}
+              {!shown.length && <tr><td colSpan={hasCategory ? 5 : 4} className="muted" style={{ textAlign: 'center', padding: 24 }}>No entries.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {form && (
+          <Modal title={form.id ? `Edit ${title}` : `Add ${title}`} onClose={() => setForm(null)}>
+            <div className="form-grid">
+              <div className="field"><label>Name</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+              {hasCategory && <div className="field"><label>Category</label><input value={form.category || ''} onChange={(e) => setForm({ ...form, category: e.target.value })} /></div>}
+              <label className="flex"><input type="checkbox" checked={!!form.active} onChange={(e) => setForm({ ...form, active: e.target.checked ? 1 : 0 })} /> Active</label>
+              <div className="modal-foot"><button className="btn btn-outline" onClick={() => setForm(null)}>Cancel</button><button className="btn btn-primary" onClick={save}>Save</button></div>
+            </div>
+          </Modal>
+        )}
+      </div>
     </div>
   )
 }

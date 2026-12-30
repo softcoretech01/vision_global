@@ -30,7 +30,7 @@ export default function Layout({ children }) {
   const base = '/' + (loc.pathname.split('/')[1] || '')
   const onAdmin = base === '/administration'
   const adminSection = onAdmin && ADMIN_SECTIONS.find((s) => s.id === loc.pathname.split('/')[2])
-  const title = adminSection ? `Administration — ${adminSection.label}` : (TITLES[base] || 'Vision Global')
+  const title = adminSection ? `Administration — ${adminSection.label}` : (TITLES[base] || 'Proposal AI')
   const [adminOpen, setAdminOpen] = useState(onAdmin)
   useEffect(() => { if (onAdmin) setAdminOpen(true) }, [onAdmin])
   const [collapsed, setCollapsed] = useState(() => {
@@ -45,9 +45,16 @@ export default function Layout({ children }) {
   return (
     <div className={'app-shell' + (collapsed ? ' collapsed' : '')}>
       <aside className="sidebar">
-        <div className="sidebar-brand">
-          <div className="logo-badge small">VG</div>
-          <span className="brand-text">Vision Global</span>
+        <div className="sidebar-brand" style={{ gap: 8 }}>
+          {!collapsed && (
+            <div style={{ background: '#fff', borderRadius: 8, padding: '5px 8px', display: 'flex', alignItems: 'center', boxShadow: '0 2px 8px rgba(0,0,0,.12)', minWidth: 0, flex: 1 }}>
+              <img
+                src="/vision-global-logo.png"
+                alt="Vision Global"
+                style={{ width: '100%', maxWidth: 160, height: 'auto', display: 'block', objectFit: 'contain' }}
+              />
+            </div>
+          )}
           <button className="sidebar-toggle" onClick={toggleCollapsed}
             title={collapsed ? 'Expand menu' : 'Collapse menu'} aria-label="Toggle menu">
             {collapsed ? '»' : '«'}

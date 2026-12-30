@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../store/useStore.jsx'
+import { api } from '../api/index.js'
 
 function HeroArt() {
   // Self-contained warm illustration (procurement / supply theme) — no external asset.
@@ -50,12 +51,70 @@ export default function Login() {
   const { login } = useStore()
   const [u, setU] = useState('admin')
   const [p, setP] = useState('admin')
-  const [err, setErr] = useState(false)
+  const [err, setErr] = useState('')
+  const [msg, setMsg] = useState('')
+
+  // Forgot password state: null | 'verify' | 'reset'
+  const [mode, setMode] = useState(null)
+  const [fpUser, setFpUser] = useState('')
+  const [verifiedName, setVerifiedName] = useState('')
+  const [newPw, setNewPw] = useState('')
+  const [confirmPw, setConfirmPw] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const submit = async (e) => {
     e.preventDefault()
+    setErr('')
+    setMsg('')
     const ok = await login(u, p)
-    if (!ok) setErr(true)
+    if (!ok) setErr('Invalid credentials. Try admin / admin.')
+  }
+
+  const handleVerify = async (e) => {
+    e.preventDefault()
+    setErr('')
+    setMsg('')
+    if (!fpUser.trim()) { setErr('Please enter your username or email.'); return }
+    setBusy(true)
+    try {
+      const res = await api.verifyUser(fpUser.trim())
+      setVerifiedName(res.name || fpUser.trim())
+      setMode('reset')
+    } catch (ex) {
+      setErr(ex.message || 'Username not found.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleReset = async (e) => {
+    e.preventDefault()
+    setErr('')
+    setMsg('')
+    if (newPw.length < 4) { setErr('Password must be at least 4 characters.'); return }
+    if (newPw !== confirmPw) { setErr('Passwords do not match.'); return }
+    setBusy(true)
+    try {
+      await api.resetPassword(fpUser.trim(), newPw, confirmPw)
+      setU(fpUser.trim())
+      setP('')
+      setNewPw('')
+      setConfirmPw('')
+      setMode(null)
+      setMsg('Password updated successfully. Please sign in with your new password.')
+    } catch (ex) {
+      setErr(ex.message || 'Could not update password.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const closeForgot = () => {
+    setMode(null)
+    setErr('')
+    setMsg('')
+    setNewPw('')
+    setConfirmPw('')
   }
 
   return (
@@ -63,8 +122,14 @@ export default function Login() {
       <div className="login-hero">
         <HeroArt />
         <div className="hero-top">
-          <div className="hero-eyebrow">TECHSPIRE PRESENTS</div>
-          <h1>Vision Global</h1>
+          <div style={{ display: 'inline-block', background: '#fff', padding: '10px 16px', borderRadius: 12, boxShadow: '0 8px 24px rgba(0,0,0,.14)', marginBottom: 18 }}>
+            <img
+              src="/vision-global-logo.png"
+              alt="Vision Global — Redefining Outsourcing"
+              style={{ maxWidth: 210, height: 'auto', display: 'block' }}
+            />
+          </div>
+          <h1>Proposal AI</h1>
           <p className="hero-tagline">
             One platform to automate your buyer-to-supplier procurement — from
             enquiry intake to AI matching, quotations, margin and approval.
@@ -74,28 +139,108 @@ export default function Login() {
 
       <div className="login-panel">
         <div className="login-card">
-          <div className="login-brand">
-            <div className="logo-badge">VG</div>
+          <div className="login-brand" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
+            <img
+              src="/vision-global-logo.png"
+              alt="Vision Global — Redefining Outsourcing"
+              style={{ maxWidth: 220, height: 'auto', display: 'block' }}
+            />
             <div>
-              <h1>Vision Global</h1>
-              <p>by Techspire · Proposal Automation</p>
+              <h1 style={{ margin: 0, fontSize: 22 }}>Proposal AI</h1>
+              <p style={{ margin: '2px 0 0' }}>Proposal Automation Platform</p>
             </div>
           </div>
 
-          <div className="login-welcome">Welcome back 👋</div>
-          <p>Sign in to the procurement control tower</p>
+          {!mode && (
+            <>
+              <div className="login-welcome">Welcome back 👋</div>
+              <p>Sign in to the procurement control tower</p>
 
-          <form className="login-form" onSubmit={submit} autoComplete="off">
-            <label>Username
-              <input value={u} onChange={(e) => { setU(e.target.value); setErr(false) }} required />
-            </label>
-            <label>Password
-              <input type="password" value={p} onChange={(e) => { setP(e.target.value); setErr(false) }} required />
-            </label>
-            {err && <div className="login-error">Invalid credentials. Try admin / admin.</div>}
-            <button type="submit" className="btn btn-primary btn-block">Sign In</button>
-            <p className="login-hint">Demo login — <strong>admin</strong> / <strong>admin</strong></p>
-          </form>
+              <form className="login-form" onSubmit={submit} autoComplete="off">
+                <label>Username
+                  <input value={u} onChange={(e) => { setU(e.target.value); setErr('') }} required />
+                </label>
+                <label>Password
+                  <input type="password" value={p} onChange={(e) => { setP(e.target.value); setErr('') }} required />
+                </label>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -4 }}>
+                  <button
+                    type="button"
+                    onClick={() => { setFpUser(u); setErr(''); setMsg(''); setMode('verify') }}
+                    style={{ background: 'none', border: 'none', padding: 0, color: 'var(--brand-700)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                {msg && <div style={{ background: 'var(--ok-050)', color: 'var(--ok-600)', border: '1px solid #bbf7d0', padding: '8px 10px', borderRadius: 8, fontSize: 12.5, fontWeight: 600 }}>{msg}</div>}
+                {err && <div className="login-error">{err}</div>}
+                <button type="submit" className="btn btn-primary btn-block">Sign In</button>
+                <p className="login-hint">Demo login — <strong>admin</strong> / <strong>admin</strong></p>
+              </form>
+            </>
+          )}
+
+          {mode === 'verify' && (
+            <>
+              <div className="login-welcome">Forgot Password</div>
+              <p>Enter your username or email to verify your account</p>
+
+              <form className="login-form" onSubmit={handleVerify} autoComplete="off">
+                <label>Username / Email
+                  <input
+                    value={fpUser}
+                    onChange={(e) => { setFpUser(e.target.value); setErr('') }}
+                    placeholder="e.g. admin or user@example.com"
+                    required
+                    autoFocus
+                  />
+                </label>
+                {err && <div className="login-error">{err}</div>}
+                <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+                  {busy ? 'Checking…' : 'Verify Username'}
+                </button>
+                <button type="button" className="btn btn-outline btn-block" onClick={closeForgot}>
+                  ← Back to Sign In
+                </button>
+              </form>
+            </>
+          )}
+
+          {mode === 'reset' && (
+            <>
+              <div className="login-welcome">Set New Password</div>
+              <p>Account verified for <strong>{verifiedName}</strong></p>
+
+              <form className="login-form" onSubmit={handleReset} autoComplete="off">
+                <label>New Password
+                  <input
+                    type="password"
+                    value={newPw}
+                    onChange={(e) => { setNewPw(e.target.value); setErr('') }}
+                    placeholder="Enter new password"
+                    required
+                    autoFocus
+                  />
+                </label>
+                <label>Confirm Password
+                  <input
+                    type="password"
+                    value={confirmPw}
+                    onChange={(e) => { setConfirmPw(e.target.value); setErr('') }}
+                    placeholder="Re-enter new password"
+                    required
+                  />
+                </label>
+                {err && <div className="login-error">{err}</div>}
+                <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+                  {busy ? 'Updating…' : 'Update Password'}
+                </button>
+                <button type="button" className="btn btn-outline btn-block" onClick={closeForgot}>
+                  ← Back to Sign In
+                </button>
+              </form>
+            </>
+          )}
 
           <div className="login-ai-note">
             <span className="ai-dot" /> AI-assisted intake · WhatsApp &amp; Email

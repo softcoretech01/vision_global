@@ -34,8 +34,8 @@ export default function BuyerEnquiry() {
 
   // Make / Model options for the Add form (active masters only).
   useEffect(() => {
-    api.machineMakes().then((d) => setMakes((d.rows || []).filter((r) => r.active))).catch(() => {})
-    api.models().then((d) => setModels((d.rows || []).filter((r) => r.active))).catch(() => {})
+    api.machineMakes().then((d) => setMakes((d.rows || []).filter((r) => r.active))).catch(() => { })
+    api.models().then((d) => setModels((d.rows || []).filter((r) => r.active))).catch(() => { })
   }, [])
 
   const pages = Math.max(1, Math.ceil(data.total / PAGE_SIZE))
@@ -51,29 +51,31 @@ export default function BuyerEnquiry() {
   return (
     <div className="stack">
       <div className="page-actions">
-        <div className="toolbar">
+        <div className="toolbar-uniform">
           <input className="search-input" placeholder="🔍 Search ref / machine / buyer…"
             value={q} onChange={(e) => { setPage(1); setQ(e.target.value) }} />
+          <DateFilter onFilter={(r) => { setPage(1); setRange(r) }} onReset={() => { setPage(1); setRange(null) }} />
           <select className="filter-select" value={channel} onChange={(e) => { setPage(1); setChannel(e.target.value) }}>
             <option value="">All channels</option>
             <option value="whatsapp">WhatsApp</option>
             <option value="email">Email</option>
           </select>
-          <button className="btn btn-primary" onClick={() => setAdd({ ...BLANK })}>＋ Add Enquiry</button>
+          <div className="toolbar-end">
+            <button className="btn btn-primary btn-sm" onClick={() => setAdd({ ...BLANK })}>＋ Add Enquiry</button>
+          </div>
         </div>
-        <DateFilter onFilter={(r) => { setPage(1); setRange(r) }} onReset={() => { setPage(1); setRange(null) }} />
       </div>
 
       <div className="card">
         <div className="table-wrap">
           <table>
             <thead>
-              <tr><th>S.No</th><th>Enq No</th><th>Enq Date</th><th>Company Name</th><th>Buyer</th><th>City</th><th>Make</th><th>Model</th><th>Priority</th><th>Segment</th></tr>
+              <tr><th className="col-sno">S.No</th><th>Enq No</th><th>Enq Date</th><th>Company Name</th><th>Buyer</th><th>City</th><th>Make</th><th>Model</th><th>Priority</th><th>Segment</th></tr>
             </thead>
             <tbody>
               {data.rows.map((e, i) => (
                 <tr key={e.id}>
-                  <td className="t-sub">{(page - 1) * PAGE_SIZE + i + 1}</td>
+                  <td className="t-sub col-sno">{(page - 1) * PAGE_SIZE + i + 1}</td>
                   <td className="t-main">{e.ref}</td>
                   <td className="t-sub">{fmtDate(e.received_at)}</td>
                   <td>{e.buyer_company || '—'}</td>
@@ -101,13 +103,22 @@ export default function BuyerEnquiry() {
       </div>
 
       {add && (
-        <Modal title="Add Buyer Enquiry" onClose={() => setAdd(null)}>
+        <Modal title="Add Buyer Enquiry" onClose={() => setAdd(null)} wide>
           <div className="form-grid">
-            <div className="row-2">
+            <div className="row-3">
               <div className="field"><label>Company Name *</label><input value={add.company} onChange={(e) => setAdd({ ...add, company: e.target.value })} placeholder="e.g. Murugan Spinners" /></div>
               <div className="field"><label>City</label><input value={add.city} onChange={(e) => setAdd({ ...add, city: e.target.value })} placeholder="Coimbatore" /></div>
+              <div className="field"><label>Contact Name</label><input value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} placeholder="Contact person" /></div>
             </div>
-            <div className="row-2">
+            <div className="row-3">
+              <div className="field"><label>Email</label><input value={add.email} onChange={(e) => setAdd({ ...add, email: e.target.value })} placeholder="buyer@example.com" /></div>
+              <div className="field"><label>Phone</label><input value={add.phone} onChange={(e) => setAdd({ ...add, phone: e.target.value })} placeholder="+91…" /></div>
+              <div className="field"><label>Channel</label>
+                <select value={add.channel} onChange={(e) => setAdd({ ...add, channel: e.target.value })}>
+                  <option value="email">Email</option><option value="whatsapp">WhatsApp</option>
+                </select></div>
+            </div>
+            <div className="row-3">
               <div className="field"><label>Make</label>
                 <select value={add.make} onChange={(e) => setAdd({ ...add, make: e.target.value })}>
                   <option value="">-- Select --</option>
@@ -118,8 +129,9 @@ export default function BuyerEnquiry() {
                   <option value="">-- Select --</option>
                   {models.map((m) => <option key={m.id} value={m.name}>{m.name}</option>)}
                 </select></div>
+              <div className="field"><label>Quantity</label><input type="number" min="1" value={add.quantity} onChange={(e) => setAdd({ ...add, quantity: e.target.value })} /></div>
             </div>
-            <div className="row-2">
+            <div className="row-3">
               <div className="field"><label>Priority</label>
                 <select value={add.priority} onChange={(e) => setAdd({ ...add, priority: e.target.value })}>
                   {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
@@ -127,20 +139,6 @@ export default function BuyerEnquiry() {
               <div className="field"><label>Status</label>
                 <select value={add.status} onChange={(e) => setAdd({ ...add, status: e.target.value })}>
                   {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select></div>
-            </div>
-            <div className="row-2">
-              <div className="field"><label>Contact Name</label><input value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} placeholder="Contact person" /></div>
-              <div className="field"><label>Email</label><input value={add.email} onChange={(e) => setAdd({ ...add, email: e.target.value })} placeholder="buyer@example.com" /></div>
-            </div>
-            <div className="row-2">
-              <div className="field"><label>Phone</label><input value={add.phone} onChange={(e) => setAdd({ ...add, phone: e.target.value })} placeholder="+91…" /></div>
-              <div className="field"><label>Quantity</label><input type="number" min="1" value={add.quantity} onChange={(e) => setAdd({ ...add, quantity: e.target.value })} /></div>
-            </div>
-            <div className="row-2">
-              <div className="field"><label>Channel</label>
-                <select value={add.channel} onChange={(e) => setAdd({ ...add, channel: e.target.value })}>
-                  <option value="email">Email</option><option value="whatsapp">WhatsApp</option>
                 </select></div>
               <div className="field"><label>Segment</label>
                 <select value={add.segment} onChange={(e) => setAdd({ ...add, segment: e.target.value })}>

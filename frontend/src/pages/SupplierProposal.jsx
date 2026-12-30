@@ -260,25 +260,23 @@ export default function SupplierProposal() {
   return (
     <div className="stack">
       <div className="page-actions">
-        <div className="toolbar">
+        <div className="toolbar-uniform">
           <input className="search-input" placeholder="🔍 Search machine / supplier…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <DateFilter onFilter={setRange} onReset={() => setRange(null)} />
         </div>
-        <DateFilter onFilter={setRange} onReset={() => setRange(null)} />
       </div>
 
       <div className="card">
-        <div className="card-pad" style={{ paddingBottom: 0 }}>
-          <div className="tabs">
-            {STATES.map((s) => (
-              <button key={s.v} className={`tab${stateFilter === s.v ? ' active' : ''}`} onClick={() => setStateFilter(s.v)}>{s.label}</button>
-            ))}
-          </div>
+        <div className="tabs">
+          {STATES.map((s) => (
+            <button key={s.v} className={`tab${stateFilter === s.v ? ' active' : ''}`} onClick={() => setStateFilter(s.v)}>{s.label}</button>
+          ))}
         </div>
         <div className="table-wrap">
           <table className="dense">
             <thead>
               <tr>
-                <th>S.No</th><th>Date</th><th>Supplier</th><th>Through</th><th>Machine</th><th>Photos</th>
+                <th className="col-sno">S.No</th><th>Date</th><th>Supplier</th><th>Through</th><th>Machine</th><th>Photos</th>
                 <th style={{ textAlign: 'right' }}>Price (₹)</th><th>Margin %</th><th style={{ textAlign: 'right' }}>Final (₹)</th>
                 <th>Buyer</th><th>Status</th><th>Photo request</th><th>Action</th>
               </tr>
@@ -289,7 +287,7 @@ export default function SupplierProposal() {
                 const isSent = r.status === 'sent' || r.quotation_sent
                 return (
                   <tr key={r.id}>
-                    <td className="t-sub">{(page - 1) * PAGE_SIZE + i + 1}</td>
+                    <td className="t-sub col-sno">{(page - 1) * PAGE_SIZE + i + 1}</td>
                     <td className="t-sub">{fmtDate(r.received_at || r.created_at)}</td>
                     <td className="t-main">{r.supplier_name}</td>
                     <td>{r.source_channel ? <span className="badge b-chan">{r.source_channel}</span> : '—'}</td>
