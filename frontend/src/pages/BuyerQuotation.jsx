@@ -15,6 +15,7 @@ const TABS = [
 ]
 const STATUS = {
   sent: ['Awaiting reply', 'b-muted'],
+  followed_up: ['Follow-up sent', 'b-ai'],     // no reply yet, and a follow-up has gone out
   interested: ['Interested', 'b-ok'],
   photos_requested: ['Wants photos', 'b-pend'],
   photos_sent: ['Photos sent', 'b-sent'],
@@ -95,6 +96,17 @@ function ChatModal({ id, buyer, onClose }) {
     } finally { setSending(false) }
   }
 
+  // Close the Need Support case without replying.
+  const resolve = async () => {
+    try {
+      await api.resolveSupport(id)
+      setNote({ msg: 'Marked resolved.' })
+      load()
+    } catch (err) {
+      setNote({ err: true, msg: err.message || 'Could not mark resolved' })
+    }
+  }
+
   const all = chat?.rows
   const rows = (all || []).filter((m) => (m.channel === 'email' ? 'email' : 'whatsapp') === chTab)
   const count = (v) => (all || []).filter((m) => (m.channel === 'email' ? 'email' : 'whatsapp') === v).length
@@ -103,6 +115,14 @@ function ChatModal({ id, buyer, onClose }) {
     <Modal title={`Chat history — ${buyer}`} onClose={onClose} wide>
       {!all ? <div className="muted">Loading…</div> : (
         <>
+          {chat.support_open && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', marginBottom: 10,
+              borderRadius: 8, background: 'var(--danger-050)' }}>
+              <span className="badge b-reject" style={{ background: 'var(--surface)' }}>Need support</span>
+              <span style={{ flex: 1, whiteSpace: 'pre-wrap' }}>{chat.support_reason ? `“${chat.support_reason}”` : 'The buyer needs help.'}</span>
+              <button className="btn btn-outline btn-sm" onClick={resolve}>✓ Mark resolved</button>
+            </div>
+          )}
           <div className="tabs" style={{ marginBottom: 10 }}>
             {CHAT_TABS.map((t) => (
               <button key={t.v} className={`tab${chTab === t.v ? ' active' : ''}`} onClick={() => { setChTab(t.v); setNote(null) }}>
@@ -152,8 +172,8 @@ function ChatModal({ id, buyer, onClose }) {
   )
 }
 
-/* Buyer quotations for one tab — table, pager, quotation view, chat (with reply) and
-   Mark resolved. Used by the Buyer Quotation screen and by the Potential / Need Support
+/* Buyer quotations for one tab — table, pager, quotation view and chat (with reply and
+   Mark resolved). Used by the Buyer Quotation screen and by the Potential / Need Support
    tabs on Supplier Proposal. onLoaded gets { total, counts } after each load. */
 export function QuotationList({ tab = 'all', q = '', range = null, proposal = '', onLoaded }) {
   const [data, setData] = useState({ rows: [], total: 0 })
@@ -170,14 +190,14 @@ export function QuotationList({ tab = 'all', q = '', range = null, proposal = ''
   useEffect(() => { setPage(1) }, [q, range, tab, proposal])
   useEffect(load, [q, range, page, tab, proposal])
 
-  const resolve = async (id) => {
-    await api.resolveSupport(id)
-    load()
-  }
-
   const setFollowup = async (id, frequency) => {
     await api.setFollowup(id, frequency)
     setData((d) => ({ ...d, rows: d.rows.map((r) => (r.id === id ? { ...r, followup: frequency } : r)) }))
+  }
+
+  const resolve = async (id) => {
+    await api.resolveSupport(id)
+    load()
   }
 
   const pages = Math.max(1, Math.ceil(data.total / PAGE_SIZE))

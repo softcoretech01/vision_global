@@ -7,7 +7,7 @@ from sqlalchemy import text, bindparam
 from ..db import prop_engine, q, one, execute
 from ..security import require_auth
 from ..integrations.notify import dispatch, email_ready, wa_template, wa_window_open
-from ..templating import get_template, render, quotation_mapping
+from ..templating import get_template, render, quotation_mapping, quotation_email, MACHINE_LIST_MARK
 from .. import intake, storage, buyer_flow, photos
 
 router = APIRouter()
@@ -452,10 +452,12 @@ def send_proposal(item_id: int, user=Depends(require_auth)):
         if "email" in chans:
             etpl = get_template("buyer_quotation", "email")
             subject = render(etpl["subject"], mapping) if etpl and etpl.get("subject") else f"Quotation — {item['machine']}"
-            ebody = render(etpl["body"], mapping) if etpl else fallback
+            etext = render(etpl["body"], {**mapping, "machine_list": MACHINE_LIST_MARK}) if etpl else fallback
             if item_photos:
-                ebody += f"\n\nPhotos of the {item['machine']} are attached."
-            res = dispatch("email", b["email"], subject, ebody, etpl, mapping, attachments=item_photos)
+                etext += f"\n\nPhotos of the {item['machine']} are attached."
+            # On the letterhead, with the machine details as a table (plain-text copy alongside).
+            ebody, ehtml = quotation_email(etext, item)
+            res = dispatch("email", b["email"], subject, ebody, etpl, mapping, attachments=item_photos, html=ehtml)
             if res.get("ok"):
                 email_ok, email_msgid = True, res.get("message_id")
                 n_att = res.get("attached") or 0

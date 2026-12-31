@@ -90,14 +90,15 @@ def _email_attachments(urls: list) -> list:
     return out
 
 
-def send_email(to: str, subject: str, body: str, attachments: list = None) -> dict:
-    """Send an email. `attachments` = photo URLs/paths (our own uploads) to attach."""
+def send_email(to: str, subject: str, body: str, attachments: list = None, html: str = None) -> dict:
+    """Send an email. `attachments` = photo URLs/paths (our own uploads) to attach;
+    `html` = an optional formatted version shown instead of the plain `body`."""
     _fresh_env()
     files = _email_attachments(attachments)
     # Prefer Gmail OAuth when connected.
     if gmail.is_configured() and to:
         try:
-            gmail.send(to, subject, body, files)
+            gmail.send(to, subject, body, files, html)
             print(f"[EMAIL · gmail-sent] -> {to} | {subject}{f' (+{len(files)} photo(s))' if files else ''}")
             return {"ok": True, "simulated": False, "channel": "email", "via": "gmail", "attached": len(files)}
         except Exception as e:
@@ -114,8 +115,10 @@ def send_email(to: str, subject: str, body: str, attachments: list = None) -> di
         msg["Message-ID"] = msgid
         msg["From"] = os.environ.get("SMTP_FROM") or os.environ.get("SMTP_USER") or "no-reply@etex.in"
         msg["To"] = to
-        msg["Subject"] = subject or "Vision Global"
+        msg["Subject"] = subject or "Sharanya Texmach"
         msg.set_content(body)
+        if html:
+            msg.add_alternative(html, subtype="html")
         for fname, maintype, subtype, data in files:
             msg.add_attachment(data, maintype=maintype, subtype=subtype, filename=fname)
         port = int(os.environ.get("SMTP_PORT", 587))
@@ -222,14 +225,14 @@ _tpl_info_cache = {}   # (name, lang) -> (info, fetched_at)
 ANY_PARAM_RE = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 
 
-def wa_template_info(name: str, lang: str):
+def wa_template_info(name: str, lang: str, fresh: bool = False):
     """The approved template's shape, read from Meta (cached for an hour): header type,
     body variable names, quick-reply button texts and approval status. None when it
     can't be read (no WA_WABA_ID / API error) — then only body parameters are sent."""
     _fresh_env()
     key = (name, lang)
     hit = _tpl_info_cache.get(key)
-    if hit and time.time() - hit[1] < 3600:
+    if not fresh and hit and time.time() - hit[1] < 3600:
         return hit[0]
     waba, token = os.environ.get("WA_WABA_ID"), os.environ.get("WA_TOKEN")
     if not (waba and token and name):
@@ -257,6 +260,102 @@ def wa_template_info(name: str, lang: str):
                             if b.get("type") == "QUICK_REPLY"]}
     _tpl_info_cache[key] = (info, time.time())
     return info
+
+
+_SAMPLE_VALUES = {
+    "buyer": "Rajesh",
+    "company": "ABC Textiles",
+    "city": "Coimbatore",
+    "machine": "Sulzer Projectile",
+    "model": "P7100",
+    "details": "Width 153 inch, 1998",
+    "machine_list": "Sulzer Projectile P7100",
+    "qty": "2",
+    "price": "150000",
+    "total": "300000",
+    "quotation_no": "QTN-001",
+    "pro_no": "PRO-001",
+    "date": "31 Dec 2026",
+    "ref": "ENQ-001",
+    "supplier": "Sri Murugan Looms",
+    "missing": "Year, Width, Price",
+}
+
+
+def wa_submit_template(name: str, body: str, lang: str = "en", category: str = "UTILITY") -> dict:
+    """Create / submit a message template on Meta WhatsApp Cloud API.
+    Returns {ok, id, name, language, status} or {ok: False, error}."""
+    _fresh_env()
+    waba, token = os.environ.get("WA_WABA_ID"), os.environ.get("WA_TOKEN")
+    if not (waba and token):
+        return {"ok": False, "error": "WA_WABA_ID or WA_TOKEN is not configured in backend/.env."}
+    slug = re.sub(r"[^a-z0-9_]", "_", (name or "").strip().lower())
+    slug = re.sub(r"_+", "_", slug).strip("_")
+    if not slug:
+        return {"ok": False, "error": "Please enter a valid Meta template name (lowercase letters, numbers, underscores)."}
+    text = (body or "").strip()
+    if not text:
+        return {"ok": False, "error": "Template message body cannot be empty."}
+    lang = (lang or os.environ.get("WA_TEMPLATE_LANG") or "en").strip()
+    category = (category or "UTILITY").strip().upper()
+    if category not in ("UTILITY", "MARKETING", "AUTHENTICATION"):
+        category = "UTILITY"
+
+    names = list(dict.fromkeys(PARAM_RE.findall(text)))
+    body_comp = {"type": "BODY", "text": text}
+    payload = {
+        "name": slug,
+        "language": lang,
+        "category": category,
+        "components": [body_comp],
+    }
+    if names:
+        payload["parameter_format"] = "NAMED"
+        body_comp["example"] = {
+            "body_text_named_params": [
+                {"param_name": n, "example": _SAMPLE_VALUES.get(n, "Sample")}
+                for n in names
+            ]
+        }
+
+    ver = os.environ.get("WA_API_VERSION", "v21.0")
+    url = f"https://graph.facebook.com/{ver}/{waba}/message_templates"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            res = json.loads(r.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", errors="ignore")
+        try:
+            err_obj = json.loads(raw).get("error") or {}
+            msg = err_obj.get("error_user_msg") or err_obj.get("message") or raw
+            detail = err_obj.get("error_user_title")
+            if detail and detail not in msg:
+                msg = f"{detail}: {msg}"
+        except Exception:
+            msg = raw or str(e)
+        return {"ok": False, "error": msg}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+    status = res.get("status") or "PENDING"
+    _tpl_info_cache.pop((slug, lang), None)
+    return {
+        "ok": True,
+        "id": res.get("id"),
+        "name": slug,
+        "language": lang,
+        "status": status,
+        "category": res.get("category") or category,
+    }
 
 
 def _media_object(url_or_path: str) -> dict:
@@ -468,10 +567,11 @@ def send_whatsapp_image(to: str, url: str, caption: str = "") -> dict:
 
 
 def dispatch(channel: str, to: str, subject: str, body: str, tpl: dict = None, mapping: dict = None,
-             buttons: list = None, header_image: str = None, attachments: list = None) -> dict:
+             buttons: list = None, header_image: str = None, attachments: list = None, html: str = None) -> dict:
     """Send on the given channel. Pass the app template row + its values so WhatsApp
     can fall back to the approved Meta template outside the 24-hour window, and
-    optional WhatsApp reply `buttons` / template `header_image`, or email photo `attachments`."""
+    optional WhatsApp reply `buttons` / template `header_image`, or email photo
+    `attachments` / formatted `html`."""
     if channel == "whatsapp":
         return send_whatsapp(to, body, wa_template(tpl, mapping), buttons, header_image)
-    return send_email(to, subject, body, attachments)
+    return send_email(to, subject, body, attachments, html)

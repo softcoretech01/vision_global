@@ -1,9 +1,10 @@
 import re
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from ..db import prop_engine, q, one, execute
 from ..security import require_auth
 
 router = APIRouter()
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 @router.post("")
@@ -11,6 +12,8 @@ async def create_enquiry(req: Request, user=Depends(require_auth)):
     """Add a buyer enquiry (reuses the buyer with the same phone, else the same email)."""
     b = await req.json()
     email = (b.get("email") or "").strip()
+    if email and not EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail=f"“{email}” is not a valid email — e.g. name@gmail.com")
     company = (b.get("company") or "").strip()
     name = (b.get("name") or "").strip() or company or email or "Buyer"
     city = (b.get("city") or "").strip()
@@ -83,7 +86,8 @@ def list_enquiries(
     rows = q(prop_engine, f"""
         SELECT e.id, e.ref, e.channel, e.make, e.model, e.machine, e.category, e.quantity, e.specs,
                e.priority, e.status, e.received_at,
-               b.name buyer_name, b.company buyer_company, b.city buyer_city, b.segment
+               b.name buyer_name, b.company buyer_company, b.city buyer_city, b.segment,
+               b.phone buyer_phone, b.email buyer_email
         FROM enquiries e LEFT JOIN buyers b ON b.id=e.buyer_id
         {w} ORDER BY e.received_at DESC LIMIT :lim OFFSET :off
     """, {**params, "lim": lim, "off": off})

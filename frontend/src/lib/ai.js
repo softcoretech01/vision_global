@@ -93,7 +93,7 @@ export function draftSupplierRFQ(enquiry, supplier) {
   return [
     `Hi ${supplier.name},`,
     ``,
-    `Vision Global has a buyer requirement and you are matched for *${enquiry.category}*.`,
+    `Sharanya Texmach has a buyer requirement and you are matched for *${enquiry.category}*.`,
     ``,
     `• Machine: ${enquiry.machine}`,
     `• Quantity: ${enquiry.quantity}`,
@@ -102,7 +102,7 @@ export function draftSupplierRFQ(enquiry, supplier) {
     `Please share your best *quotation* (unit price, lead time, validity).`,
     `Reply to this WhatsApp and our system will capture it automatically.`,
     ``,
-    `— Vision Global Procurement (Enquiry ${enquiry.ref})`,
+    `— Sharanya Texmach Procurement (Enquiry ${enquiry.ref})`,
   ].filter((l) => l !== null).join('\n')
 }
 
@@ -121,6 +121,6 @@ export function draftBuyerOffer(enquiry, proposal) {
     ``,
     `Kindly confirm to proceed with the order.`,
     ``,
-    `— Vision Global`,
+    `— Sharanya Texmach`,
   ].join('\n')
 }

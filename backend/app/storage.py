@@ -7,10 +7,10 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
 def public_base() -> str:
-    # Images are displayed in the app UI, so they must come from a URL the browser can
-    # reach — the local backend, not the webhook tunnel (PUBLIC_BASE). UPLOAD_BASE can
-    # override this if images ever need to be publicly reachable (e.g. sent to WhatsApp).
-    return os.environ.get("UPLOAD_BASE", "http://localhost:8000").rstrip("/")
+    # Photo links are relative ("/uploads/<file>") by default, so they work from any
+    # address the app is opened on (the frontend passes /uploads through to this backend).
+    # UPLOAD_BASE can set an absolute origin if photos are ever served from elsewhere.
+    return os.environ.get("UPLOAD_BASE", "").rstrip("/")
 
 
 def save_image(filename: str, data: bytes, content_type: str = "") -> str:

@@ -55,10 +55,12 @@ def list_quotations(
                qt.buyer_status, qt.buyer_status_at, qt.interested_at, qt.support_open, qt.support_reason, qt.support_at,
                qt.wa_msgid IS NOT NULL OR qt.channel='whatsapp' via_whatsapp,
                qt.email_msgid IS NOT NULL OR qt.channel='email' via_email,
-               b.name buyer_name, b.company buyer_company, f.frequency followup
+               b.name buyer_name, b.company buyer_company, f.frequency followup, f.last_sent_at followup_sent_at
         FROM quotations qt LEFT JOIN buyers b ON b.id=qt.buyer_id
         LEFT JOIN followups f ON f.quotation_id=qt.id
-        {w} ORDER BY qt.sent_at DESC LIMIT :lim OFFSET :off
+        {w} ORDER BY CASE WHEN qt.buyer_status='interested' OR {TABS['potential']} THEN 0   -- interested buyers first,
+                          WHEN qt.buyer_status='not_interested' THEN 2 ELSE 1 END,          -- not interested last
+                     qt.sent_at DESC LIMIT :lim OFFSET :off
     """, {**params, "lim": lim, "off": off})
     for r in rows:
         if r.get("amount") is not None:
@@ -127,7 +129,7 @@ def resolve_support(qid: int, user=Depends(require_auth)):
 
 @router.get("/{qid}/chat")
 def get_chat(qid: int, user=Depends(require_auth)):
-    qrow = one(prop_engine, """SELECT qt.buyer_id, qt.support_open, b.phone, b.email FROM quotations qt
+    qrow = one(prop_engine, """SELECT qt.buyer_id, qt.support_open, qt.support_reason, b.phone, b.email FROM quotations qt
                                LEFT JOIN buyers b ON b.id=qt.buyer_id WHERE qt.id=:id""", {"id": qid})
     if not qrow:
         return {"rows": []}
@@ -139,7 +141,7 @@ def get_chat(qid: int, user=Depends(require_auth)):
             # Channels the team can reply on from Chat History (its WhatsApp / Email tabs).
             "channels": {"whatsapp": qrow.get("phone") if has_phone else None, "email": qrow.get("email") or None},
             "window_open": wa_window_open(qrow.get("phone")) if has_phone else None,
-            "support_open": bool(qrow.get("support_open"))}
+            "support_open": bool(qrow.get("support_open")), "support_reason": qrow.get("support_reason") or ""}
 
 
 @router.post("/{qid}/reply")

@@ -11,7 +11,7 @@ from datetime import datetime
 from .db import prop_engine, admin_engine, q, one, execute
 from .integrations import gmail, imap_fetch
 from .integrations.notify import dispatch
-from .templating import get_template, render
+from .templating import get_template, render, inr
 from . import storage, details, buyer_flow
 
 
@@ -77,6 +77,11 @@ def process_followups():
     """)
     n = 0
     for f in due:
+        # Claim it (reschedule first) so another server on the same database can't send it too.
+        delta = "INTERVAL 1 DAY" if f["frequency"] == "daily" else "INTERVAL 7 DAY"
+        if execute(prop_engine, f"UPDATE followups SET next_run=DATE_ADD(NOW(), {delta}), last_sent_at=NOW() "
+                                "WHERE id=:id AND next_run <= NOW()", {"id": f["fid"]})["rowcount"] != 1:
+            continue
         # The conversation lives on WhatsApp; email only for buyers without a phone.
         channel = "whatsapp" if re.sub(r"\D", "", f.get("phone") or "") else "email"
         to = f["phone"] if channel == "whatsapp" else f["email"]
@@ -86,7 +91,7 @@ def process_followups():
             if e and e.get("quantity"):
                 qty = int(e["quantity"])
         amount = float(f["amount"] or 0)
-        unit, total = f"₹{amount:,.0f}", f"₹{amount * qty:,.0f}"
+        unit, total = inr(amount), inr(amount * qty)
         tpl = get_template("followup", channel)
         mapping = {"buyer": f["buyer_name"], "machine": f["machine"], "qty": qty,
                    "price": unit, "amount": unit, "total": total, "supplier": ""}
@@ -96,8 +101,6 @@ def process_followups():
         execute(prop_engine,
                 "INSERT INTO chat_messages (party_type,party_id,channel,direction,body) VALUES ('buyer',:bid,:ch,'out',:b)",
                 {"bid": f["buyer_id"], "ch": channel, "b": body})
-        delta = "INTERVAL 1 DAY" if f["frequency"] == "daily" else "INTERVAL 7 DAY"
-        execute(prop_engine, f"UPDATE followups SET next_run=DATE_ADD(NOW(), {delta}), last_sent_at=NOW() WHERE id=:id", {"id": f["fid"]})
         n += 1
     return n
 
