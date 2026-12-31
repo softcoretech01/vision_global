@@ -45,13 +45,13 @@ export default function Layout({ children }) {
   return (
     <div className={'app-shell' + (collapsed ? ' collapsed' : '')}>
       <aside className="sidebar">
-        <div className="sidebar-brand" style={{ gap: 8 }}>
+        <div className="sidebar-brand" style={{ gap: 8, padding: '2px 2px 14px' }}>
           {!collapsed && (
-            <div style={{ background: '#fff', borderRadius: 8, padding: '5px 8px', display: 'flex', alignItems: 'center', boxShadow: '0 2px 8px rgba(0,0,0,.12)', minWidth: 0, flex: 1 }}>
+            <div style={{ background: '#fff', borderRadius: 10, padding: '7px 11px', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 10px rgba(0,0,0,.14)', minWidth: 0, flex: 1 }}>
               <img
                 src="/vision-global-logo.png"
-                alt="Vision Global"
-                style={{ width: '100%', maxWidth: 160, height: 'auto', display: 'block', objectFit: 'contain' }}
+                alt="Vision Global — Redefining Outsourcing"
+                style={{ width: '100%', height: 'auto', display: 'block', objectFit: 'contain' }}
               />
             </div>
           )}

@@ -61,7 +61,7 @@ export default function BuyerEnquiry() {
             <option value="email">Email</option>
           </select>
           <div className="toolbar-end">
-            <button className="btn btn-primary btn-sm" onClick={() => setAdd({ ...BLANK })}>＋ Add Enquiry</button>
+            <button className="btn btn-primary" onClick={() => setAdd({ ...BLANK })}>＋ Add Enquiry</button>
           </div>
         </div>
       </div>

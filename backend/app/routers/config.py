@@ -1,8 +1,9 @@
 import os
+import json
 import ssl
 import smtplib
 from fastapi import APIRouter, Depends, Request
-from ..db import admin_engine, q, execute
+from ..db import admin_engine, q, one, execute
 from ..security import require_auth, hash_pw
 from ..integrations import gmail, imap_fetch
 from ..integrations.notify import wa_template_info
@@ -258,4 +259,123 @@ async def update_user(uid: int, req: Request, user=Depends(require_auth)):
                 "UPDATE users SET name=:name, phone=:phone, role=:role, status=:status WHERE id=:id",
                 {"name": b.get("name"), "phone": b.get("phone"), "role": b.get("role"),
                  "status": b.get("status"), "id": uid})
+    return {"ok": True}
+
+
+# ---------- Roles & Permissions ----------
+PERMISSION_MODULES = [
+    {"key": "dashboard", "label": "Dashboard"},
+    {"key": "buyer_enquiry", "label": "Buyer Enquiry"},
+    {"key": "supplier_proposal", "label": "Supplier Proposal"},
+    {"key": "buyer_quotation", "label": "Buyer Quotation"},
+    {"key": "users", "label": "Administration — Users"},
+    {"key": "roles", "label": "Administration — Roles & Permissions"},
+    {"key": "keywords", "label": "Administration — Keywords"},
+    {"key": "masters", "label": "Administration — Masters (Make/Model/Machine)"},
+    {"key": "channels", "label": "Administration — Channels"},
+    {"key": "templates", "label": "Administration — Templates"},
+    {"key": "integrations", "label": "Administration — Integrations"},
+]
+
+
+def _all_perms(v=True, c=True, e=True, d=True):
+    return {m["key"]: {"view": v, "create": c, "edit": e, "delete": d} for m in PERMISSION_MODULES}
+
+
+def _default_role_perms(slug: str):
+    if slug == "super_admin":
+        return _all_perms(True, True, True, True)
+    if slug == "admin":
+        p = _all_perms(True, True, True, False)
+        p["roles"] = {"view": True, "create": False, "edit": False, "delete": False}
+        p["integrations"] = {"view": True, "create": False, "edit": False, "delete": False}
+        return p
+    # operator
+    p = _all_perms(False, False, False, False)
+    for k in ("dashboard", "buyer_enquiry", "supplier_proposal", "buyer_quotation"):
+        p[k] = {"view": True, "create": True, "edit": True, "delete": False}
+    return p
+
+
+def _ensure_roles_table():
+    execute(admin_engine, """
+        CREATE TABLE IF NOT EXISTS roles (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            slug VARCHAR(64) NOT NULL UNIQUE,
+            name VARCHAR(100) NOT NULL,
+            description VARCHAR(255) DEFAULT '',
+            permissions TEXT NOT NULL,
+            is_system TINYINT(1) DEFAULT 0,
+            active TINYINT(1) DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    seeds = [
+        ("super_admin", "Super Admin", "Full access to every module, user, role, and integration.", 1),
+        ("admin", "Admin", "Manages operations, users, masters, keywords, channels, and templates.", 1),
+        ("operator", "Operator", "Handles enquiries, supplier proposals, quotations, and buyer chats.", 1),
+    ]
+    for slug, name, desc, is_sys in seeds:
+        exists = one(admin_engine, "SELECT id FROM roles WHERE slug=:s LIMIT 1", {"s": slug})
+        if not exists:
+            execute(admin_engine,
+                    "INSERT INTO roles (slug,name,description,permissions,is_system,active) VALUES (:s,:n,:d,:p,:sys,1)",
+                    {"s": slug, "n": name, "d": desc, "p": json.dumps(_default_role_perms(slug)), "sys": is_sys})
+
+
+@router.get("/roles")
+def list_roles(user=Depends(require_auth)):
+    _ensure_roles_table()
+    rows = q(admin_engine, "SELECT id,slug,name,description,permissions,is_system,active,created_at FROM roles ORDER BY id")
+    counts = {r["role"]: r["c"] for r in q(admin_engine, "SELECT role, COUNT(*) c FROM users GROUP BY role")}
+    for r in rows:
+        try:
+            r["permissions"] = json.loads(r["permissions"]) if isinstance(r["permissions"], str) else (r["permissions"] or {})
+        except Exception:
+            r["permissions"] = {}
+        r["user_count"] = int(counts.get(r["slug"], 0))
+    return {"rows": rows, "modules": PERMISSION_MODULES}
+
+
+@router.post("/roles")
+async def create_role(req: Request, user=Depends(require_auth)):
+    _ensure_roles_table()
+    b = await req.json()
+    name = (b.get("name") or "").strip()
+    slug = (b.get("slug") or name.lower().replace(" ", "_")).strip()
+    slug = "".join(ch for ch in slug.lower() if ch.isalnum() or ch == "_")
+    if not name or not slug:
+        return {"ok": False, "error": "Role name is required"}
+    perms = b.get("permissions") or _all_perms(False, False, False, False)
+    try:
+        res = execute(admin_engine,
+                      "INSERT INTO roles (slug,name,description,permissions,is_system,active) VALUES (:s,:n,:d,:p,0,:a)",
+                      {"s": slug, "n": name, "d": (b.get("description") or "").strip(),
+                       "p": json.dumps(perms), "a": 1 if b.get("active", True) else 0})
+        return {"ok": True, "id": res["lastrowid"]}
+    except Exception:
+        return {"ok": False, "error": "A role with that key already exists"}
+
+
+@router.put("/roles/{rid}")
+async def update_role(rid: int, req: Request, user=Depends(require_auth)):
+    _ensure_roles_table()
+    b = await req.json()
+    perms = b.get("permissions") or {}
+    execute(admin_engine,
+            "UPDATE roles SET name=:n, description=:d, permissions=:p, active=:a WHERE id=:id",
+            {"n": (b.get("name") or "").strip(), "d": (b.get("description") or "").strip(),
+             "p": json.dumps(perms), "a": 1 if b.get("active", True) else 0, "id": rid})
+    return {"ok": True}
+
+
+@router.delete("/roles/{rid}")
+def delete_role(rid: int, user=Depends(require_auth)):
+    _ensure_roles_table()
+    r = one(admin_engine, "SELECT is_system, slug FROM roles WHERE id=:id", {"id": rid})
+    if not r:
+        return {"ok": False, "error": "Role not found"}
+    if r.get("is_system") or r.get("slug") == "super_admin":
+        return {"ok": False, "error": "System roles cannot be deleted"}
+    execute(admin_engine, "DELETE FROM roles WHERE id=:id", {"id": rid})
     return {"ok": True}

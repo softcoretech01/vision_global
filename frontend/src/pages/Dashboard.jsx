@@ -13,6 +13,55 @@ const QT_BADGE = {
   not_interested: ['Not Int.', 'b-reject'],
 }
 
+const KpiIcon = ({ name, color }) => {
+  const props = { width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke: color, strokeWidth: 2.1, strokeLinecap: 'round', strokeLinejoin: 'round' }
+  switch (name) {
+    case 'enquiries':
+      return (
+        <svg {...props}>
+          <path d="M22 12h-6l-2 3h-4l-2-3H2" />
+          <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+        </svg>
+      )
+    case 'proposals':
+      return (
+        <svg {...props}>
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="16" y1="13" x2="8" y2="13" />
+          <line x1="16" y1="17" x2="8" y2="17" />
+        </svg>
+      )
+    case 'hot':
+      return (
+        <svg {...props}>
+          <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+        </svg>
+      )
+    case 'warm':
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+      )
+    case 'quotations':
+      return (
+        <svg {...props}>
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+          <polyline points="22 4 12 14.01 9 11.01" />
+        </svg>
+      )
+    case 'channels':
+    default:
+      return (
+        <svg {...props}>
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+        </svg>
+      )
+  }
+}
+
 const VIEW_TITLES = {
   enquiries: ['Recent Enquiries', '/buyer-enquiry'],
   proposals: ['Supplier Proposals', '/supplier-proposal'],
@@ -80,12 +129,12 @@ export default function Dashboard() {
   const pages = Math.max(1, Math.ceil((list.total || 0) / PAGE_SIZE))
 
   const kpis = [
-    { key: 'enquiries', title: 'Buyer Enquiries', sub: 'total captured', val: d.enquiries || 0, color: '#0f2958' },
-    { key: 'proposals', title: 'Proposals', sub: 'per-machine quotes', val: d.proposals || 0, color: '#0d9488' },
-    { key: 'hot', title: 'Hot Deals', sub: 'hot & very hot', val: hotCount, color: '#dc2626' },
-    { key: 'warm', title: 'Warm Deals', sub: 'cold / warm', val: warmCount, color: '#d97706' },
-    { key: 'quotations', title: 'Quotations', sub: 'sent to buyers', val: d.quotations || 0, color: '#16a34a' },
-    { key: 'channels', title: 'Enquiry Channels', sub: `WA ${waTotal} · Email ${emTotal}`, val: waTotal + emTotal, color: '#0284c7' },
+    { key: 'enquiries', title: 'Buyer Enquiries', sub: 'total captured', val: d.enquiries || 0, color: '#0f2958', bg: '#eef2f9' },
+    { key: 'proposals', title: 'Proposals', sub: 'per-machine quotes', val: d.proposals || 0, color: '#0d9488', bg: '#ecfdf9' },
+    { key: 'hot', title: 'Hot Deals', sub: 'hot & very hot', val: hotCount, color: '#dc2626', bg: '#fef2f2' },
+    { key: 'warm', title: 'Warm Deals', sub: 'cold / warm', val: warmCount, color: '#d97706', bg: '#fffbeb' },
+    { key: 'quotations', title: 'Quotations', sub: 'sent to buyers', val: d.quotations || 0, color: '#16a34a', bg: '#f0fdf4' },
+    { key: 'channels', title: 'Enquiry Channels', sub: `WA ${waTotal} · Email ${emTotal}`, val: waTotal + emTotal, color: '#0284c7', bg: '#f0f9ff' },
   ]
 
   const selectView = (key) => {
@@ -146,9 +195,18 @@ export default function Dashboard() {
                 background: isActive ? '#f5fbfe' : undefined,
               }}
             >
-              <div className="dash-kpi-left">
-                <div className="dash-kpi-title">{k.title}</div>
-                <div className="dash-kpi-sub">{k.sub}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <span style={{
+                  width: 30, height: 30, borderRadius: 8, background: k.bg,
+                  display: 'grid', placeItems: 'center', flexShrink: 0,
+                  border: `1px solid ${k.color}22`,
+                }}>
+                  <KpiIcon name={k.key} color={k.color} />
+                </span>
+                <div className="dash-kpi-left">
+                  <div className="dash-kpi-title">{k.title}</div>
+                  <div className="dash-kpi-sub">{k.sub}</div>
+                </div>
               </div>
               <div className="dash-kpi-val" style={{ color: k.color }}>{k.val}</div>
             </button>
@@ -219,6 +277,7 @@ export default function Dashboard() {
                     <th className="col-sno">S.No</th>
                     <th>Date</th>
                     <th>Buyer</th>
+                    <th>Company</th>
                     <th>Machine</th>
                     <th style={{ textAlign: 'right' }}>Amount</th>
                     <th>Status</th>
@@ -233,10 +292,8 @@ export default function Dashboard() {
                       <tr key={r.id}>
                         <td className="t-sub col-sno">{(page - 1) * PAGE_SIZE + i + 1}</td>
                         <td className="t-sub">{fmtDate(r.sent_at)}</td>
-                        <td>
-                          <div style={{ fontWeight: 600, fontSize: 13 }}>{r.buyer_name || '—'}</div>
-                          <div className="t-sub" style={{ fontSize: 11 }}>{r.buyer_company || '—'}</div>
-                        </td>
+                        <td className="t-main">{r.buyer_name || '—'}</td>
+                        <td>{r.buyer_company || '—'}</td>
                         <td>{r.machine || '—'}</td>
                         <td className="money" style={{ textAlign: 'right' }}>{money(r.amount)}</td>
                         <td><span className={`badge ${stCls}`} style={{ fontSize: 11, padding: '2px 8px' }}>{stLabel}</span></td>
@@ -244,7 +301,7 @@ export default function Dashboard() {
                     )
                   })}
                   {!loadingList && !list.rows.length && (
-                    <tr><td colSpan="6" className="muted" style={{ textAlign: 'center', padding: 24 }}>No quotations found.</td></tr>
+                    <tr><td colSpan="7" className="muted" style={{ textAlign: 'center', padding: 24 }}>No quotations found.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -254,8 +311,11 @@ export default function Dashboard() {
                   <tr>
                     <th className="col-sno">S.No</th>
                     <th>Ref</th>
+                    <th>Date</th>
                     <th>Buyer</th>
+                    <th>Company</th>
                     <th>Machine</th>
+                    <th style={{ width: 52, textAlign: 'center' }}>Qty</th>
                     <th>Channel</th>
                     <th>Segment</th>
                     <th>Status</th>
@@ -266,14 +326,11 @@ export default function Dashboard() {
                     <tr key={e.id}>
                       <td className="t-sub col-sno">{(page - 1) * PAGE_SIZE + i + 1}</td>
                       <td className="t-main" style={{ color: 'var(--brand-700)', fontSize: 12.5 }}>{e.ref}</td>
-                      <td>
-                        <div style={{ fontWeight: 600, fontSize: 13 }}>{e.buyer_name || '—'}</div>
-                        <div className="t-sub" style={{ fontSize: 11 }}>{e.buyer_company || '—'} · {fmtDate(e.received_at)}</div>
-                      </td>
-                      <td style={{ fontSize: 12.5 }}>
-                        {e.model || e.machine || '—'}
-                        <span className="t-sub" style={{ marginLeft: 4 }}>×{e.quantity || 1}</span>
-                      </td>
+                      <td className="t-sub">{fmtDate(e.received_at)}</td>
+                      <td className="t-main">{e.buyer_name || '—'}</td>
+                      <td>{e.buyer_company || '—'}</td>
+                      <td>{e.model || e.machine || '—'}</td>
+                      <td style={{ textAlign: 'center' }}>{e.quantity || 1}</td>
                       <td><span className="badge b-chan" style={{ fontSize: 11, padding: '2px 8px' }}>{e.channel}</span></td>
                       <td>{e.segment ? <SegBadge seg={e.segment} /> : '—'}</td>
                       <td><StatusBadge status={e.status} /></td>
@@ -281,7 +338,7 @@ export default function Dashboard() {
                   ))}
                   {!loadingList && !list.rows.length && (
                     <tr>
-                      <td colSpan="7" className="muted" style={{ textAlign: 'center', padding: 24 }}>
+                      <td colSpan="10" className="muted" style={{ textAlign: 'center', padding: 24 }}>
                         No enquiries found.
                       </td>
                     </tr>

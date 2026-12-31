@@ -7,6 +7,7 @@ import { Modal, fmtDate } from '../components/ui.jsx'
 // Shared section list — also consumed by the sidebar to render the submenu.
 export const ADMIN_SECTIONS = [
   { id: 'users', label: 'Users', ico: '👤' },
+  { id: 'roles', label: 'Roles & Permissions', ico: '🛡️' },
   { id: 'keywords', label: 'Keywords', ico: '🔑' },
   { id: 'machine_make', label: 'Machine Make', ico: '🏭' },
   { id: 'model', label: 'Model', ico: '🧩' },
@@ -52,14 +53,31 @@ function Keywords() {
 function Users() {
   const { flash } = useStore()
   const [rows, setRows] = useState([])
+  const [roleOptions, setRoleOptions] = useState([])
   const [q, setQ] = useState('')
   const [form, setForm] = useState(null)
   const load = () => api.users().then((d) => setRows(d.rows || []))
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+    api.roles?.().then((d) => setRoleOptions((d.rows || []).filter((r) => r.active))).catch(() => {})
+  }, [])
 
   const save = async () => {
-    await api.saveUser(form.id, form)
-    setForm(null); flash('User saved'); load()
+    if (!form.name?.trim()) { flash('Name is required', 'err'); return }
+    if (!form.id && !form.email?.trim()) { flash('Email is required', 'err'); return }
+    const pw = form.password || ''
+    const cpw = form.confirmPassword || ''
+    if (!form.id) {
+      if (pw.length < 4) { flash('Password must be at least 4 characters', 'err'); return }
+      if (pw !== cpw) { flash('Passwords do not match', 'err'); return }
+    } else if (pw || cpw) {
+      if (pw.length < 4) { flash('New password must be at least 4 characters', 'err'); return }
+      if (pw !== cpw) { flash('Passwords do not match', 'err'); return }
+    }
+    const payload = { ...form }
+    delete payload.confirmPassword
+    await api.saveUser(form.id, payload)
+    setForm(null); flash(form.id ? 'User updated' : 'User added'); load()
   }
   const ql = q.trim().toLowerCase()
   const shown = rows.filter((u) => !ql || (u.name || '').toLowerCase().includes(ql) || (u.email || '').toLowerCase().includes(ql) || (u.role || '').toLowerCase().includes(ql))
@@ -69,7 +87,7 @@ function Users() {
         <div className="toolbar-uniform">
           <input className="search-input" placeholder="🔍 Search name / email / role…" value={q} onChange={(e) => setQ(e.target.value)} />
           <div className="toolbar-end">
-            <button className="btn btn-primary btn-sm" onClick={() => setForm({ name: '', email: '', phone: '', role: 'operator', password: '' })}>＋ Add user</button>
+            <button className="btn btn-primary" onClick={() => setForm({ name: '', email: '', phone: '', role: 'operator', password: '', confirmPassword: '' })}>＋ Add user</button>
           </div>
         </div>
       </div>
@@ -85,7 +103,7 @@ function Users() {
                   <td><span className="chip">{u.role}</span></td>
                   <td><span className={`badge ${u.status === 'active' ? 'b-ok' : 'b-muted'}`}>{u.status}</span></td>
                   <td className="t-sub">{fmtDate(u.created_at)}</td>
-                  <td style={{ textAlign: 'center' }}><button className="btn btn-outline btn-sm" onClick={() => setForm({ ...u, password: '' })}>Edit</button></td>
+                  <td style={{ textAlign: 'center' }}><button className="btn btn-outline btn-sm" onClick={() => setForm({ ...u, password: '', confirmPassword: '' })}>Edit</button></td>
                 </tr>
               ))}
               {!shown.length && <tr><td colSpan="8" className="muted" style={{ textAlign: 'center', padding: 24 }}>No users found.</td></tr>}
@@ -94,28 +112,44 @@ function Users() {
         </div>
         {form && (
           <Modal title={form.id ? 'Edit user' : 'Add user'} onClose={() => setForm(null)}>
-            <div className="form-grid">
+            <form className="form-grid" autoComplete="off" onSubmit={(e) => { e.preventDefault(); save() }}>
               <div className="row-2">
-                <div className="field"><label>Name</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-                <div className="field"><label>Email</label><input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} disabled={!!form.id} /></div>
+                <div className="field"><label>Name</label><input name="vg_user_name" autoComplete="off" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+                <div className="field"><label>Email</label><input name="vg_user_email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} disabled={!!form.id} /></div>
               </div>
               <div className="row-2">
-                <div className="field"><label>Phone</label><input value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
+                <div className="field"><label>Phone</label><input name="vg_user_phone" type="tel" autoComplete="new-password" value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
                 <div className="field"><label>Role</label>
                   <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                    <option value="operator">Operator</option><option value="admin">Admin</option><option value="super_admin">Super Admin</option>
+                    {roleOptions.length ? roleOptions.map((r) => (
+                      <option key={r.slug} value={r.slug}>{r.name}</option>
+                    )) : (
+                      <>
+                        <option value="operator">Operator</option>
+                        <option value="admin">Admin</option>
+                        <option value="super_admin">Super Admin</option>
+                      </>
+                    )}
                   </select>
                 </div>
               </div>
-              <div className="field"><label>{form.id ? 'New password (blank = keep)' : 'Password'}</label>
-                <input type="password" value={form.password || ''} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
+              <div className="row-2">
+                <div className="field">
+                  <label>{form.id ? 'New password (blank = keep)' : 'Password *'}</label>
+                  <input name="vg_new_pw" type="password" autoComplete="new-password" value={form.password || ''} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={form.id ? 'Leave blank to keep' : 'Min 4 characters'} />
+                </div>
+                <div className="field">
+                  <label>{form.id ? 'Confirm new password' : 'Confirm password *'}</label>
+                  <input name="vg_confirm_pw" type="password" autoComplete="new-password" value={form.confirmPassword || ''} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} placeholder="Re-enter password" />
+                </div>
+              </div>
               {form.id && <div className="field"><label>Status</label>
                 <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="active">active</option><option value="disabled">disabled</option></select></div>}
               <div className="modal-foot">
-                <button className="btn btn-outline" onClick={() => setForm(null)}>Cancel</button>
-                <button className="btn btn-primary" onClick={save}>Save</button>
+                <button type="button" className="btn btn-outline" onClick={() => setForm(null)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">Save</button>
               </div>
-            </div>
+            </form>
           </Modal>
         )}
       </div>
@@ -143,7 +177,7 @@ function Channels({ purpose, title }) {
         <div className="toolbar-uniform">
           <input className="search-input" placeholder="🔍 Search label / address…" value={q} onChange={(e) => setQ(e.target.value)} />
           <div className="toolbar-end">
-            <button className="btn btn-primary btn-sm" onClick={() => setForm({ type: 'email', label: '', address: '', active: 1 })}>＋ Add channel</button>
+            <button className="btn btn-primary" onClick={() => setForm({ type: 'email', label: '', address: '', active: 1 })}>＋ Add channel</button>
           </div>
         </div>
       </div>
@@ -251,7 +285,7 @@ function Templates() {
     <div className="card">
       <div className="card-actions">
         <div><span className="hint">placeholders: {'{{buyer}}'} {'{{company}}'} {'{{city}}'} {'{{machine}}'} {'{{model}}'} {'{{details}}'} {'{{qty}}'} {'{{price}}'} {'{{total}}'} {'{{quotation_no}}'} {'{{pro_no}}'} {'{{date}}'} {'{{ref}}'} {'{{supplier}}'} · supplier details: {'{{missing}}'}</span></div>
-        <button className="btn btn-primary btn-sm" onClick={() => setAdding({ kind: 'buyer_quotation', channel: 'any', name: '', subject: '', body: '' })}>＋ Add template</button>
+        <button className="btn btn-primary" onClick={() => setAdding({ kind: 'buyer_quotation', channel: 'any', name: '', subject: '', body: '' })}>＋ Add template</button>
       </div>
       <div className="table-wrap">
         <table className="wrap">
@@ -457,7 +491,7 @@ function MasterList({ title, loader, saver, hasCategory }) {
         <div className="toolbar-uniform">
           <input className="search-input" placeholder={`🔍 Search ${title.toLowerCase()}…`} value={q} onChange={(e) => setQ(e.target.value)} />
           <div className="toolbar-end">
-            <button className="btn btn-primary btn-sm" onClick={() => setForm(hasCategory ? { name: '', category: '', active: 1 } : { name: '', active: 1 })}>＋ Add {title}</button>
+            <button className="btn btn-primary" onClick={() => setForm(hasCategory ? { name: '', category: '', active: 1 } : { name: '', active: 1 })}>＋ Add {title}</button>
           </div>
         </div>
       </div>
@@ -494,12 +528,269 @@ function MasterList({ title, loader, saver, hasCategory }) {
   )
 }
 
+/* ---------------- Roles & Permissions (Two-Panel Split Layout) ---------------- */
+const PERM_GROUPS = [
+  { label: 'CORE', keys: ['dashboard', 'buyer_enquiry', 'supplier_proposal', 'buyer_quotation'] },
+  { label: 'ADMINISTRATION', keys: ['users', 'roles', 'keywords', 'masters', 'channels', 'templates', 'integrations'] },
+]
+const PERM_COLS = [
+  { key: 'view', label: 'VIEW' },
+  { key: 'create', label: 'ADD' },
+  { key: 'edit', label: 'EDIT' },
+  { key: 'delete', label: 'FULL' },
+]
+
+function RolesPermissions() {
+  const { flash } = useStore()
+  const [rows, setRows] = useState([])
+  const [modules, setModules] = useState([])
+  const [selectedId, setSelectedId] = useState(null)
+  const [draft, setDraft] = useState({})
+  const [dirty, setDirty] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [addForm, setAddForm] = useState(null)
+
+  const blankPerms = (mods) => Object.fromEntries(
+    (mods || modules).map((m) => [m.key, { view: false, create: false, edit: false, delete: false }])
+  )
+
+  const load = (selectId = null) => api.roles().then((d) => {
+    const r = d.rows || []
+    const m = d.modules || []
+    setRows(r)
+    setModules(m)
+    const target = r.find((x) => x.id === (selectId ?? selectedId)) || r[0]
+    if (target) {
+      setSelectedId(target.id)
+      setDraft({ ...blankPerms(m), ...(target.permissions || {}) })
+      setDirty(false)
+    }
+  })
+
+  useEffect(() => { load() }, [])
+
+  const selected = rows.find((r) => r.id === selectedId) || null
+  const isFixed = selected?.slug === 'super_admin'
+
+  const selectRole = (r) => {
+    setSelectedId(r.id)
+    setDraft({ ...blankPerms(modules), ...(r.permissions || {}) })
+    setDirty(false)
+  }
+
+  const toggle = (modKey, colKey) => {
+    if (isFixed) return
+    setDraft((prev) => {
+      const cur = prev[modKey] || { view: false, create: false, edit: false, delete: false }
+      if (colKey === 'delete') {
+        const nextFull = !cur.delete
+        return { ...prev, [modKey]: { view: nextFull, create: nextFull, edit: nextFull, delete: nextFull } }
+      }
+      return { ...prev, [modKey]: { ...cur, [colKey]: !cur[colKey] } }
+    })
+    setDirty(true)
+  }
+
+  const saveSelected = async () => {
+    if (!selected || isFixed) return
+    setSaving(true)
+    try {
+      await api.saveRole({ ...selected, permissions: draft })
+      flash(`Permissions saved for ${selected.name}`)
+      setDirty(false)
+      load(selected.id)
+    } catch (err) {
+      flash(err.message || 'Could not save permissions', 'err')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const createRole = async () => {
+    if (!addForm.name?.trim()) { flash('Role name is required', 'err'); return }
+    const res = await api.saveRole({ ...addForm, permissions: blankPerms(modules) })
+    if (res && res.ok === false) { flash(res.error || 'Could not add role', 'err'); return }
+    setAddForm(null)
+    flash('Role added')
+    load(res.id)
+  }
+
+  const removeSelected = async () => {
+    if (!selected || selected.is_system) return
+    if (!window.confirm(`Delete role "${selected.name}"?`)) return
+    const res = await api.deleteRole(selected.id)
+    if (res && res.ok === false) { flash(res.error || 'Could not delete role', 'err'); return }
+    flash('Role deleted')
+    load()
+  }
+
+  const modMap = Object.fromEntries(modules.map((m) => [m.key, m]))
+  const groups = PERM_GROUPS.map((g) => ({
+    label: g.label,
+    items: g.keys.map((k) => modMap[k]).filter(Boolean),
+  })).filter((g) => g.items.length)
+
+  return (
+    <div className="stack">
+      <p className="rp-subtitle">Select a role on the left, set what it can access on the right</p>
+
+      <div className="rp-layout">
+        {/* Left panel: Roles list */}
+        <div className="card" style={{ overflow: 'hidden' }}>
+          <div className="card-head">
+            <h3>Roles ({rows.length})</h3>
+            <button
+              className="btn btn-primary btn-sm"
+              style={{ padding: '6px 12px' }}
+              onClick={() => setAddForm({ name: '', slug: '', description: '', active: 1 })}
+            >
+              ＋ Add
+            </button>
+          </div>
+          <div className="rp-role-list">
+            {rows.map((r) => {
+              const allScope = r.slug === 'super_admin' || r.slug === 'admin'
+              const cnt = r.user_count ?? 0
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  className={'rp-role-item' + (r.id === selectedId ? ' active' : '')}
+                  onClick={() => selectRole(r)}
+                >
+                  <div className="rp-role-name">{r.name}</div>
+                  <div className="rp-role-desc">{r.description || '—'}</div>
+                  <div style={{ marginBottom: 5 }}>
+                    <span className={`rp-scope-pill ${allScope ? 'all' : 'own'}`}>
+                      {allScope ? 'All records' : '🔒 Own records only'}
+                    </span>
+                  </div>
+                  <div className="rp-role-meta">
+                    <span>{cnt} {cnt === 1 ? 'user' : 'users'}</span>
+                    {r.slug === 'super_admin' && <span>· 🔒 Fixed</span>}
+                  </div>
+                </button>
+              )
+            })}
+            {!rows.length && <div className="muted" style={{ padding: 20, textAlign: 'center' }}>No roles yet.</div>}
+          </div>
+        </div>
+
+        {/* Right panel: Permissions matrix */}
+        <div className="card" style={{ overflow: 'hidden' }}>
+          <div className="card-head">
+            <div className="flex" style={{ gap: 8 }}>
+              <h3>Permissions ·</h3>
+              <span className="chip" style={{ margin: 0 }}>{selected?.name || '—'}</span>
+            </div>
+            {selected && (isFixed ? (
+              <span className="badge b-ok">🔒 Fixed · Full access</span>
+            ) : (
+              <div className="flex" style={{ gap: 6 }}>
+                {!selected.is_system && (
+                  <button className="btn btn-danger btn-sm" onClick={removeSelected}>Delete</button>
+                )}
+                <button className="btn btn-primary btn-sm" disabled={!dirty || saving} onClick={saveSelected}>
+                  {saving ? 'Saving…' : dirty ? 'Save Permissions' : 'Saved'}
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {isFixed && (
+            <div className="rp-fixed-banner">
+              The <strong>{selected.name}</strong> role always has full access to every module. Its permissions are fixed and can&apos;t be changed, so the system can never be locked out.
+            </div>
+          )}
+
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Module / Screen</th>
+                  {PERM_COLS.map((c) => (
+                    <th key={c.key} style={{ width: 88, textAlign: 'center' }}>{c.label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((g) => (
+                  <Fragment key={g.label}>
+                    <tr className="rp-group-row">
+                      <td colSpan={5}>{g.label}</td>
+                    </tr>
+                    {g.items.map((m) => {
+                      const p = isFixed
+                        ? { view: true, create: true, edit: true, delete: true }
+                        : (draft[m.key] || { view: false, create: false, edit: false, delete: false })
+                      return (
+                        <tr key={m.key}>
+                          <td className="t-main" style={{ fontWeight: 500 }}>{m.label.replace(/^Administration — /, '')}</td>
+                          {PERM_COLS.map((c) => (
+                            <td key={c.key} style={{ textAlign: 'center' }}>
+                              <input
+                                type="checkbox"
+                                className="rp-check"
+                                checked={!!p[c.key]}
+                                disabled={isFixed}
+                                onChange={() => toggle(m.key, c.key)}
+                              />
+                            </td>
+                          ))}
+                        </tr>
+                      )
+                    })}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {addForm && (
+        <Modal title="Add Role" onClose={() => setAddForm(null)}>
+          <div className="form-grid">
+            <div className="row-2">
+              <div className="field">
+                <label>Role Name *</label>
+                <input
+                  value={addForm.name}
+                  placeholder="e.g. Sales Executive"
+                  onChange={(e) => setAddForm({
+                    ...addForm,
+                    name: e.target.value,
+                    slug: e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''),
+                  })}
+                />
+              </div>
+              <div className="field">
+                <label>Role Key</label>
+                <input value={addForm.slug} onChange={(e) => setAddForm({ ...addForm, slug: e.target.value })} placeholder="sales_executive" />
+              </div>
+            </div>
+            <div className="field">
+              <label>Description</label>
+              <input value={addForm.description || ''} onChange={(e) => setAddForm({ ...addForm, description: e.target.value })} placeholder="Short description of what this role can access…" />
+            </div>
+            <div className="modal-foot">
+              <button className="btn btn-outline" onClick={() => setAddForm(null)}>Cancel</button>
+              <button className="btn btn-primary" onClick={createRole}>Add Role</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
 export default function Administration() {
   const { section } = useParams()
   const tab = ADMIN_SECTIONS.some((s) => s.id === section) ? section : 'users'
   return (
     <div className="stack">
       {tab === 'users' && <Users />}
+      {tab === 'roles' && <RolesPermissions />}
       {tab === 'keywords' && <Keywords />}
       {tab === 'machine_make' && <MasterList title="Machine Make" loader={api.machineMakes} saver={api.saveMachineMake} hasCategory />}
       {tab === 'model' && <MasterList title="Model" loader={api.models} saver={api.saveModel} />}
