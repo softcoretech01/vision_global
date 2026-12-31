@@ -143,6 +143,8 @@ function EditableText({ value, onCommit }) {
 }
 
 const PAGE_SIZE = 50
+// Green "done" look for the ✓ Requested / ✓ Sent buttons (they stay clickable to do it again).
+const DONE = { borderColor: 'var(--ok-600)', color: 'var(--ok-600)', background: 'var(--ok-050)' }
 
 const STATES = [
   { v: 'active', label: 'Active' },
@@ -244,7 +246,7 @@ export default function SupplierProposal() {
     setBusy(`send-${r.id}`)
     try {
       const res = await api.sendProposal(r.id)
-      setRows((rs) => rs.map((x) => (x.id === r.id ? { ...x, status: 'sent' } : x)))
+      if (res.sent) setRows((rs) => rs.map((x) => (x.id === r.id ? { ...x, status: 'sent' } : x)))
       setConfirmSend(null)
       setSentModal({ machine: r.machine, ...res })
       if (res.failed) flash(`${res.failed} buyer(s) not reached: ${(res.errors || []).join('; ')}`, 'err')
@@ -278,7 +280,7 @@ export default function SupplierProposal() {
               <tr>
                 <th className="col-sno">S.No</th><th>Date</th><th>Supplier</th><th>Through</th><th>Machine</th><th>Photos</th>
                 <th style={{ textAlign: 'right' }}>Price (₹)</th><th>Margin %</th><th style={{ textAlign: 'right' }}>Final (₹)</th>
-                <th>Buyer</th><th>Status</th><th>Photo request</th><th>Action</th>
+                <th>Buyer</th><th>Status</th><th>Photo request</th><th>Quotation</th>
               </tr>
             </thead>
             <tbody>
@@ -323,16 +325,17 @@ export default function SupplierProposal() {
                     <td>
                       {/* Shows when photos were asked for; can always be clicked to ask again. */}
                       <button className="btn btn-outline btn-sm" disabled={busy === `photo-${r.id}`} onClick={() => getPhoto(r)}
-                        style={r.photo_status === 'requested' ? { borderColor: 'var(--ok-600)', color: 'var(--ok-600)', background: 'var(--ok-050)' } : undefined}
+                        style={r.photo_status === 'requested' ? DONE : undefined}
                         title={r.photo_status === 'requested' ? 'Photos already requested — click to ask the supplier again' : 'Ask the supplier for photos'}>
                         {busy === `photo-${r.id}` ? 'Requesting…' : r.photo_status === 'requested' ? '✓ Requested' : '📷 Request'}
                       </button>
                     </td>
                     <td>
-                      {/* Always the Send button — a row that was already sent can be sent again. */}
-                      <button className="btn btn-primary btn-sm" disabled={busy === `send-${r.id}`} onClick={() => askSend(r)}
+                      {/* ✓ Sent once a buyer was reached; can always be clicked to send again. */}
+                      <button className={`btn btn-sm ${isSent ? 'btn-outline' : 'btn-primary'}`} disabled={busy === `send-${r.id}`}
+                        onClick={() => askSend(r)} style={isSent ? DONE : undefined}
                         title={isSent ? 'Already sent — click to send this quotation again' : 'Send this quotation to buyers'}>
-                        {busy === `send-${r.id}` ? '…' : '➤ Send'}
+                        {busy === `send-${r.id}` ? '…' : isSent ? '✓ Sent' : '➤ Send'}
                       </button>
                     </td>
                   </tr>
@@ -354,7 +357,7 @@ export default function SupplierProposal() {
       </div>
 
       {sentModal && (
-        <Modal title="Quotation Sent" onClose={() => setSentModal(null)}>
+        <Modal title={sentModal.sent ? 'Quotation Sent' : 'Quotation not sent'} onClose={() => setSentModal(null)}>
           <div className="stack">
             <p style={{ margin: 0 }}>
               Sent the <b>{sentModal.machine}</b> quotation to <b>{sentModal.sent}</b> buyer(s)

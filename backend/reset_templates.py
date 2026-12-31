@@ -11,11 +11,11 @@ Q_EMAIL = (
     "Unit price : {{price}}\n"
     "Total       : {{total}}\n\n"
     "This quotation is valid for 15 days. Reply to this email to confirm your order.\n\n"
-    "Regards,\nVision Global"
+    "Regards,\nSharanya Texmach"
 )
 Q_WA = (
     "Hello {{buyer}} 👋\n"
-    "Quotation from Vision Global:\n"
+    "Quotation from Sharanya Texmach:\n"
     "• Machine: {{machine}}\n"
     "• Quantity: {{qty}}\n"
     "• Unit price: {{price}}\n"
@@ -26,14 +26,14 @@ F_EMAIL = (
     "Dear {{buyer}},\n\n"
     "Just following up on our quotation for {{machine}} (quantity {{qty}}, {{price}} per unit).\n"
     "Would you like to proceed? We're glad to help with any questions.\n\n"
-    "Regards,\nVision Global"
+    "Regards,\nSharanya Texmach"
 )
 F_WA = (
     "Hi {{buyer}}, following up on the {{machine}} quotation (qty {{qty}}, {{price}}/unit). Shall we proceed?"
 )
 
 rows = [
-    ("buyer_quotation", "email",    "Buyer Quotation (Email)",    "Quotation for {{machine}} — Vision Global", Q_EMAIL),
+    ("buyer_quotation", "email",    "Buyer Quotation (Email)",    "Quotation for {{machine}} — Sharanya Texmach", Q_EMAIL),
     ("buyer_quotation", "whatsapp", "Buyer Quotation (WhatsApp)", "",                                          Q_WA),
     ("followup",        "email",    "Follow-up (Email)",          "Following up on your {{machine}} quotation", F_EMAIL),
     ("followup",        "whatsapp", "Follow-up (WhatsApp)",       "",                                          F_WA),

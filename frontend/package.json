@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Vision Global — AI-assisted Proposal Automation prototype",
+  "description": "Supplier Proposal — AI-assisted Proposal Automation",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

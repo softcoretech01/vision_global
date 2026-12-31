@@ -1,4 +1,4 @@
-# Vision Global — AI Buyer Automation (Prototype)
+# Supplier Proposal — AI Buyer Automation (Prototype)
 
 An AI-assisted procurement automation prototype built with **React + Vite**. It takes a
 buyer enquiry (WhatsApp / email), extracts the requirement with AI, matches suppliers,

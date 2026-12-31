@@ -4,6 +4,8 @@ import { useStore } from '../store/useStore.jsx'
 import { fmtDate, DateFilter, Modal, SegBadge } from '../components/ui.jsx'
 
 const PAGE_SIZE = 25
+const SHOW_ADD = false   // "Add Enquiry" is hidden for now — set true to bring the button back
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 const PRIORITIES = ['Very high', 'High', 'Medium', 'Low']
 const STATUSES = ['New', 'Junior List', 'Junior Hot List', 'Head Very Hot List', 'MD Pending Call List', 'Potential Deal List']
 const BLANK = {
@@ -21,6 +23,7 @@ export default function BuyerEnquiry() {
   const [page, setPage] = useState(1)
   const [reload, setReload] = useState(0)
   const [add, setAdd] = useState(null)
+  const [view, setView] = useState(null)
   const [makes, setMakes] = useState([])
   const [models, setModels] = useState([])
 
@@ -42,7 +45,13 @@ export default function BuyerEnquiry() {
 
   const submit = async () => {
     if (!add.company?.trim() || !add.model?.trim()) { flash('Company name and model are required', 'err'); return }
-    await api.createEnquiry(add)
+    const email = add.email?.trim()
+    if (email && !EMAIL_RE.test(email)) { flash(`“${email}” is not a valid email — e.g. name@gmail.com`, 'err'); return }
+    try {
+      await api.createEnquiry(add)
+    } catch (err) {
+      flash(err.message || 'Failed to add enquiry', 'err'); return
+    }
     setAdd(null)
     flash('Buyer enquiry added')
     setPage(1); setReload((r) => r + 1)
@@ -60,9 +69,11 @@ export default function BuyerEnquiry() {
             <option value="whatsapp">WhatsApp</option>
             <option value="email">Email</option>
           </select>
-          <div className="toolbar-end">
-            <button className="btn btn-primary" onClick={() => setAdd({ ...BLANK })}>＋ Add Enquiry</button>
-          </div>
+          {SHOW_ADD && (
+            <div className="toolbar-end">
+              <button className="btn btn-primary" onClick={() => setAdd({ ...BLANK })}>＋ Add Enquiry</button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -70,7 +81,7 @@ export default function BuyerEnquiry() {
         <div className="table-wrap">
           <table>
             <thead>
-              <tr><th className="col-sno">S.No</th><th>Enq No</th><th>Enq Date</th><th>Company Name</th><th>Buyer</th><th>City</th><th>Make</th><th>Model</th><th>Priority</th><th>Segment</th></tr>
+              <tr><th className="col-sno">S.No</th><th>Enq No</th><th>Enq Date</th><th>Company Name</th><th>Buyer</th><th>City</th><th>Make</th><th>Model</th><th>Priority</th><th>Segment</th><th style={{ textAlign: 'center' }}>View</th></tr>
             </thead>
             <tbody>
               {data.rows.map((e, i) => (
@@ -85,9 +96,13 @@ export default function BuyerEnquiry() {
                   <td>{e.model || e.machine || '—'}</td>
                   <td>{e.priority ? <span className="badge b-chan">{e.priority}</span> : '—'}</td>
                   <td>{e.segment ? <SegBadge seg={e.segment} /> : '—'}</td>
+                  <td style={{ textAlign: 'center' }}>
+                    <button className="btn btn-outline btn-sm" style={{ padding: '4px 10px' }}
+                      onClick={() => setView(e)} title={`View details — ${e.ref}`}>🔍</button>
+                  </td>
                 </tr>
               ))}
-              {!loading && !data.rows.length && <tr><td colSpan="10" className="muted" style={{ textAlign: 'center', padding: 30 }}>No enquiries yet — click “Add Enquiry”.</td></tr>}
+              {!loading && !data.rows.length && <tr><td colSpan="11" className="muted" style={{ textAlign: 'center', padding: 30 }}>No enquiries yet{SHOW_ADD ? ' — click “Add Enquiry”' : ''}.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -101,6 +116,31 @@ export default function BuyerEnquiry() {
           </div>
         </div>
       </div>
+
+      {view && (
+        <Modal title={`Enquiry ${view.ref}`} onClose={() => setView(null)}>
+          <div className="stack">
+            <dl className="kv">
+              <dt>Enq Date</dt><dd>{fmtDate(view.received_at)}</dd>
+              <dt>Channel</dt><dd>{view.channel ? <span className="badge b-chan">{view.channel}</span> : '—'}</dd>
+              <dt>Company Name</dt><dd>{view.buyer_company || '—'}</dd>
+              <dt>Buyer</dt><dd>{view.buyer_name || '—'}</dd>
+              <dt>Phone</dt><dd>{view.buyer_phone || '—'}</dd>
+              <dt>Email</dt><dd>{view.buyer_email || '—'}</dd>
+              <dt>City</dt><dd>{view.buyer_city || '—'}</dd>
+              <dt>Make</dt><dd>{view.make || '—'}</dd>
+              <dt>Model</dt><dd>{view.model || view.machine || '—'}</dd>
+              <dt>Category</dt><dd>{view.category || '—'}</dd>
+              <dt>Quantity</dt><dd>{view.quantity || '—'}</dd>
+              <dt>Specs</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{view.specs || '—'}</dd>
+              <dt>Priority</dt><dd>{view.priority ? <span className="badge b-chan">{view.priority}</span> : '—'}</dd>
+              <dt>Status</dt><dd>{view.status || '—'}</dd>
+              <dt>Segment</dt><dd>{view.segment ? <SegBadge seg={view.segment} /> : '—'}</dd>
+            </dl>
+            <div className="modal-foot"><button className="btn btn-primary" onClick={() => setView(null)}>Close</button></div>
+          </div>
+        </Modal>
+      )}
 
       {add && (
         <Modal title="Add Buyer Enquiry" onClose={() => setAdd(null)} wide>

@@ -250,15 +250,65 @@ const KIND = Object.fromEntries(TEMPLATE_GROUPS.flatMap((g) => g.kinds))
 const REPLY_KINDS = new Set(['quotation_prompt', ...TEMPLATE_GROUPS.filter((g) => g.reply).flatMap((g) => g.kinds.map(([k]) => k))])
 const preview = (t) => (t.subject || (t.body || '').split('\n').find((l) => l.trim()) || '—')
 
+const slugifyMeta = (s) => (s || '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
+
+function MetaStatusBadge({ meta }) {
+  if (!meta) return <span className="badge b-muted" title="Could not reach Meta or WA_WABA_ID not set">unknown</span>
+  if (meta.found === false) return <span className="badge b-muted">not in Meta</span>
+  const st = (meta.status || '').toUpperCase()
+  const cls = st === 'APPROVED' ? 'b-ok' : st === 'PENDING' ? 'b-ai' : 'b-reject'
+  return <span className={`badge ${cls}`}>{st || 'UNKNOWN'}</span>
+}
+
 function Templates() {
   const { flash } = useStore()
   const [rows, setRows] = useState([])
   const [edit, setEdit] = useState(null)
   const [adding, setAdding] = useState(null)
-  const load = () => api.templates().then((d) => setRows(d.rows))
+  const [metaModal, setMetaModal] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [metaError, setMetaError] = useState('')
+  const load = (refresh = false) => {
+    if (refresh) setRefreshing(true)
+    return api.templates(refresh).then((d) => setRows(d.rows)).finally(() => setRefreshing(false))
+  }
   useEffect(() => { load() }, [])
   const save = async () => { await api.saveTemplate(edit.id, edit); setEdit(null); flash('Template saved'); load() }
   const create = async () => { await api.createTemplate(adding); setAdding(null); flash('Template added'); load() }
+  const openSendToMeta = (t) => {
+    setMetaError('')
+    setMetaModal({
+      id: t.id,
+      label: t.name,
+      body: t.body,
+      name: slugifyMeta(t.wa_template || t.kind || t.name),
+      lang: t.wa_lang || 'en',
+      category: 'UTILITY',
+    })
+  }
+  const submitMeta = async () => {
+    setSubmitting(true)
+    setMetaError('')
+    try {
+      const res = await api.submitTemplateMeta(metaModal.id, {
+        name: metaModal.name,
+        lang: metaModal.lang,
+        category: metaModal.category,
+      })
+      if (!res.ok) {
+        setMetaError(res.error || 'Meta rejected the template.')
+        return
+      }
+      setMetaModal(null)
+      flash(`Sent to Meta (${res.name}) — Status: ${res.status}`)
+      load(true)
+    } catch (e) {
+      setMetaError(e.message || 'Could not submit template to Meta.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
   // Rows in page order: by group, then by the kind order inside it; unknown kinds last.
   const order = TEMPLATE_GROUPS.flatMap((g) => g.kinds.map(([k]) => k))
   const groups = TEMPLATE_GROUPS.map((g) => ({
@@ -266,10 +316,17 @@ function Templates() {
   }))
   const other = rows.filter((t) => !order.includes(t.kind))
   if (other.length) groups.push({ title: 'Other', rows: other })
+  const needsMeta = (t) => t.channel !== 'email' && !REPLY_KINDS.has(t.kind)
   const metaCell = (t) => {
     if (t.channel === 'email') return '—'
     if (REPLY_KINDS.has(t.kind)) return <span className="t-sub">not needed</span>
-    return t.wa_template ? <code>{t.wa_template}</code> : <span className="badge b-muted">not set</span>
+    if (!t.wa_template) return <span className="badge b-muted">not set</span>
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+        <code style={{ fontSize: 12 }}>{t.wa_template}</code>
+        <MetaStatusBadge meta={t.meta} />
+      </div>
+    )
   }
   const fields = (t, set) => (
     <>
@@ -284,12 +341,17 @@ function Templates() {
   return (
     <div className="card">
       <div className="card-actions">
-        <div><span className="hint">placeholders: {'{{buyer}}'} {'{{company}}'} {'{{city}}'} {'{{machine}}'} {'{{model}}'} {'{{details}}'} {'{{qty}}'} {'{{price}}'} {'{{total}}'} {'{{quotation_no}}'} {'{{pro_no}}'} {'{{date}}'} {'{{ref}}'} {'{{supplier}}'} · supplier details: {'{{missing}}'}</span></div>
-        <button className="btn btn-primary" onClick={() => setAdding({ kind: 'buyer_quotation', channel: 'any', name: '', subject: '', body: '' })}>＋ Add template</button>
+        <div><span className="hint">placeholders: {'{{buyer}}'} {'{{company}}'} {'{{city}}'} {'{{machine}}'} {'{{model}}'} {'{{details}}'} {'{{machine_list}}'} {'{{qty}}'} {'{{price}}'} {'{{total}}'} {'{{quotation_no}}'} {'{{pro_no}}'} {'{{date}}'} {'{{ref}}'} {'{{supplier}}'} · supplier details: {'{{missing}}'}</span></div>
+        <div className="toolbar" style={{ flexWrap: 'nowrap' }}>
+          <button className="btn btn-outline" disabled={refreshing} onClick={() => load(true)}>
+            {refreshing ? 'Checking…' : '↻ Check Meta status'}
+          </button>
+          <button className="btn btn-primary" onClick={() => setAdding({ kind: 'buyer_quotation', channel: 'any', name: '', subject: '', body: '' })}>＋ Add template</button>
+        </div>
       </div>
       <div className="table-wrap">
         <table className="wrap">
-          <thead><tr><th className="col-sno">S.No</th><th>Kind</th><th>Name</th><th>Channel</th><th>Subject / message</th><th>Meta template</th><th style={{ width: 84, textAlign: 'center' }}>Action</th></tr></thead>
+          <thead><tr><th className="col-sno">S.No</th><th>Kind</th><th>Name</th><th>Channel</th><th>Subject / message</th><th>Meta template</th><th style={{ width: 170, textAlign: 'center' }}>Action</th></tr></thead>
           <tbody>
             {groups.filter((g) => g.rows.length).map((g) => (
               <Fragment key={g.title}>
@@ -301,7 +363,16 @@ function Templates() {
                     <td className="t-main">{t.name}</td><td>{t.channel}</td>
                     <td className="t-sub" style={{ maxWidth: 380, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={t.body}>{preview(t)}</td>
                     <td className="t-sub">{metaCell(t)}</td>
-                    <td style={{ textAlign: 'center' }}><button className="btn btn-outline btn-sm" onClick={() => setEdit(t)}>Edit</button></td>
+                    <td style={{ textAlign: 'center' }}>
+                      <div className="flex" style={{ gap: 6, justifyContent: 'center', flexWrap: 'nowrap' }}>
+                        <button className="btn btn-outline btn-sm" onClick={() => setEdit(t)}>Edit</button>
+                        {needsMeta(t) && (
+                          <button className="btn btn-primary btn-sm" onClick={() => openSendToMeta(t)}>
+                            {t.meta?.found ? 'Resubmit' : 'Send to Meta'}
+                          </button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </Fragment>
@@ -309,6 +380,55 @@ function Templates() {
           </tbody>
         </table>
       </div>
+      {metaModal && (
+        <Modal title={`Send to Meta — ${metaModal.label}`} onClose={() => !submitting && setMetaModal(null)}>
+          <div className="form-grid">
+            <div className="row-2">
+              <div className="field">
+                <label>Meta template name</label>
+                <input
+                  placeholder="e.g. buyer_quotation"
+                  value={metaModal.name}
+                  onChange={(e) => setMetaModal({ ...metaModal, name: slugifyMeta(e.target.value) })}
+                />
+              </div>
+              <div className="field">
+                <label>Language</label>
+                <input
+                  placeholder="en"
+                  value={metaModal.lang}
+                  onChange={(e) => setMetaModal({ ...metaModal, lang: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="field">
+              <label>Category</label>
+              <select
+                value={metaModal.category}
+                onChange={(e) => setMetaModal({ ...metaModal, category: e.target.value })}
+              >
+                <option value="UTILITY">UTILITY</option>
+                <option value="MARKETING">MARKETING</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>Message body preview</label>
+              <textarea readOnly style={{ minHeight: 110, background: 'var(--bg)' }} value={metaModal.body} />
+            </div>
+            {metaError && (
+              <div className="badge b-reject" style={{ whiteSpace: 'normal', padding: '8px 12px', lineHeight: 1.4 }}>
+                {metaError}
+              </div>
+            )}
+            <div className="modal-foot">
+              <button className="btn btn-outline" disabled={submitting} onClick={() => setMetaModal(null)}>Cancel</button>
+              <button className="btn btn-primary" disabled={submitting || !metaModal.name} onClick={submitMeta}>
+                {submitting ? 'Submitting…' : 'Send to Meta'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {edit && (
         <Modal title={`Edit — ${KIND[edit.kind] || edit.kind}`} onClose={() => setEdit(null)}>
           <div className="form-grid">

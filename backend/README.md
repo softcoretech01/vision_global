@@ -1,4 +1,4 @@
-# Vision Global — FastAPI Backend
+# Supplier Proposal — FastAPI Backend
 
 Python **FastAPI** + MySQL (CARENEST host), using the existing databases:
 - **Etex_admin** — `users`, `channels`, `templates`
@@ -20,7 +20,7 @@ Config is in `backend/.env` (gitignored). Interactive docs at http://localhost:8
 Demo login: **admin / admin**.
 
 ## Point the frontend at it
-Create `D:\Vision Global\frontend\.env.local`:
+Create `D:\project\vision_global\frontend\.env.local`:
 ```
 VITE_API_URL=http://localhost:8000/api
 ```

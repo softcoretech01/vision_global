@@ -36,7 +36,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if "code" in params:
             _code["value"] = params["code"][0]
-            self.wfile.write(b"<h2>Vision Global - authorized.</h2>You can close this tab and return to the app.")
+            self.wfile.write(b"<h2>Supplier Proposal - authorized.</h2>You can close this tab and return to the app.")
         else:
             self.wfile.write(b"<h2>Authorization failed.</h2>" + qs.encode())
 

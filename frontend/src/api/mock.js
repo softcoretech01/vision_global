@@ -79,7 +79,7 @@ function build() {
     { id: 3, purpose: 'supplier_proposal', type: 'email', label: 'Supplier proposal inbox', address: 'kabileshv53@gmail.com', active: 1 },
   ]
   const templates = [
-    { id: 1, kind: 'buyer_quotation', channel: 'any', name: 'Default quotation', subject: 'Your quotation from Vision Global', body: 'Hello {{buyer}},\n\nHere is our offer for {{machine}}:\nPrice: {{amount}}\n\nRegards,\nVision Global', active: 1 },
+    { id: 1, kind: 'buyer_quotation', channel: 'any', name: 'Default quotation', subject: 'Your quotation from Sharanya Texmach', body: 'Hello {{buyer}},\n\nHere is our offer for {{machine}}:\nPrice: {{amount}}\n\nRegards,\nSharanya Texmach', active: 1 },
     { id: 2, kind: 'followup', channel: 'any', name: 'Default follow-up', subject: 'Following up on your quotation', body: 'Hi {{buyer}}, just following up on the quotation for {{machine}}. Shall we proceed?', active: 1 },
     { id: 3, kind: 'whatsapp_response', channel: 'whatsapp', name: 'Auto WhatsApp response', subject: '', body: 'Thanks {{buyer}}, we received your enquiry for {{machine}} and will revert shortly.', active: 1 },
     { id: 4, kind: 'photo_request', channel: 'any', name: 'Photo request', subject: 'Please share machine photos', body: 'Hi {{supplier}}, kindly share clear photos of the {{machine}} for buyer review.', active: 1 },

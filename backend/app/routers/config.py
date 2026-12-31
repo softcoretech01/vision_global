@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from ..db import admin_engine, q, one, execute
 from ..security import require_auth, hash_pw
 from ..integrations import gmail, imap_fetch
-from ..integrations.notify import wa_template_info
+from ..integrations.notify import wa_template_info, wa_submit_template
 
 router = APIRouter()
 
@@ -136,8 +136,36 @@ def delete_channel(cid: int, user=Depends(require_auth)):
 
 # ---------- Templates ----------
 @router.get("/templates")
-def list_templates(user=Depends(require_auth)):
-    return {"rows": q(admin_engine, "SELECT * FROM templates ORDER BY kind")}
+def list_templates(refresh: int = 0, user=Depends(require_auth)):
+    rows = q(admin_engine, "SELECT * FROM templates ORDER BY kind")
+    default_lang = (os.environ.get("WA_TEMPLATE_LANG") or "en").strip()
+    for t in rows:
+        if t.get("channel") in ("whatsapp", "any") and (t.get("wa_template") or "").strip():
+            lang = (t.get("wa_lang") or default_lang).strip()
+            t["meta"] = wa_template_info(t["wa_template"].strip(), lang, fresh=bool(refresh))
+    return {"rows": rows}
+
+
+@router.post("/templates/{tid}/submit-meta")
+async def submit_template_meta(tid: int, req: Request, user=Depends(require_auth)):
+    tpl = one(admin_engine, "SELECT * FROM templates WHERE id=:id", {"id": tid})
+    if not tpl:
+        return {"ok": False, "error": "Template not found."}
+    if tpl.get("channel") == "email":
+        return {"ok": False, "error": "Email templates cannot be submitted to Meta WhatsApp."}
+    try:
+        b = await req.json()
+    except Exception:
+        b = {}
+    name = (b.get("name") or tpl.get("wa_template") or tpl.get("kind") or "").strip()
+    lang = (b.get("lang") or tpl.get("wa_lang") or os.environ.get("WA_TEMPLATE_LANG") or "en").strip()
+    category = (b.get("category") or "UTILITY").strip().upper()
+    res = wa_submit_template(name, tpl.get("body") or "", lang=lang, category=category)
+    if res.get("ok"):
+        execute(admin_engine,
+                "UPDATE templates SET wa_template=:wt, wa_lang=:wl WHERE id=:id",
+                {"wt": res["name"], "wl": res["language"], "id": tid})
+    return res
 
 
 @router.post("/templates")

@@ -8,7 +8,7 @@ from .integrations.notify import dispatch, pick_channel, send_whatsapp_image
 from .templating import get_template, render
 
 MAX_PHOTOS = 5          # per WhatsApp send, so a buyer isn't flooded
-REREQUEST_HOURS = 24    # don't nag the supplier again within this window
+REREQUEST_MINUTES = 1   # buyers tapping "Send photos" together -> one message to the supplier
 # Starting wording of the supplier photo request (seeded into Message Templates).
 PHOTO_REQUEST_SUBJECT = "Please share machine photos"
 PHOTO_REQUEST_DEFAULT = "Hi {{supplier}}, kindly share clear photos of the {{machine}} for buyer review."
@@ -36,7 +36,8 @@ def send_images(to: str, urls: list) -> int:
 def request_supplier_photos(item_id: int, force: bool = False) -> dict:
     """Ask the row's supplier for machine photos (their quote's channel; an email
     supplier with a phone gets WhatsApp while email isn't set up). Without `force`,
-    skips if we already asked within REREQUEST_HOURS."""
+    skips only if we asked within the last REREQUEST_MINUTES, so a buyer's request
+    still reaches the supplier after an earlier ask."""
     item = one(prop_engine, """
         SELECT pi.*, s.name supplier_name, s.phone supplier_phone, s.email supplier_email, pe.channel
         FROM proposal_items pi LEFT JOIN suppliers s ON s.id=pi.supplier_id
@@ -45,7 +46,7 @@ def request_supplier_photos(item_id: int, force: bool = False) -> dict:
     if not item:
         return {"ok": False, "error": "not found", "not_found": True}
     if not force and item.get("photo_status") == "requested" and one(prop_engine, f"""
-            SELECT id FROM photo_requests WHERE proposal_item_id=:p AND created_at > NOW() - INTERVAL {REREQUEST_HOURS} HOUR
+            SELECT id FROM photo_requests WHERE proposal_item_id=:p AND created_at > NOW() - INTERVAL {REREQUEST_MINUTES} MINUTE
             LIMIT 1""", {"p": item_id}):
         return {"ok": True, "skipped": True, "channel": item.get("channel")}
     channel = pick_channel(item.get("channel") or "email", item.get("supplier_phone"))

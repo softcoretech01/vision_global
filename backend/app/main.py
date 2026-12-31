@@ -19,7 +19,7 @@ async def lifespan(app: FastAPI):
     scheduler.stop()
 
 
-app = FastAPI(title="Vision Global API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Supplier Proposal API", version="1.0.0", lifespan=lifespan)
 
 origins = [o for o in os.environ.get("CORS_ORIGIN", "http://localhost:5173").split(",") if o]
 app.add_middleware(

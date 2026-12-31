@@ -76,14 +76,17 @@ def _api_get(path: str, token: str) -> dict:
         return json.loads(r.read().decode() or "{}")
 
 
-def send(to: str, subject: str, body: str, attachments: list = None) -> dict:
-    """attachments: [(filename, maintype, subtype, data)] — e.g. machine photos."""
+def send(to: str, subject: str, body: str, attachments: list = None, html: str = None) -> dict:
+    """attachments: [(filename, maintype, subtype, data)] — e.g. machine photos;
+    html: optional formatted version of `body`."""
     token = get_access_token()
     msg = EmailMessage()
     msg["To"] = to
     msg["From"] = os.environ.get("GMAIL_USER", "")
-    msg["Subject"] = subject or "Vision Global"
+    msg["Subject"] = subject or "Sharanya Texmach"
     msg.set_content(body)
+    if html:
+        msg.add_alternative(html, subtype="html")
     for fname, maintype, subtype, data in attachments or []:
         msg.add_attachment(data, maintype=maintype, subtype=subtype, filename=fname)
     if attachments:
